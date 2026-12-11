@@ -90,15 +90,41 @@ export function resolveChangelogEntry(month: string, year?: number) {
   return { entryId: id, photos, galleryLabel }
 }
 
+function slugify(text: string) {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+}
+
+/**
+ * Each photo's permalink, /changelog#buenos-aires-skyline: the subject of its
+ * description ("<Subject>, <context>"), slugified. A repeated subject gets -2,
+ * -3 in date order. Shortening a subject shortens its link.
+ */
+function buildPhotoSlugs() {
+  const slugs = new Map<string, string>()
+  const counts = new Map<string, number>()
+  for (const photo of travelPhotos) {
+    const subject = photo.description?.split(", ")[0] ?? ""
+    const base = slugify(subject) || slugify(photo.originalName.replace(/\.[^.]+$/, ""))
+    const count = (counts.get(base) ?? 0) + 1
+    counts.set(base, count)
+    slugs.set(photo.id, count === 1 ? base : `${base}-${count}`)
+  }
+  return slugs
+}
+
+const photoSlugs = buildPhotoSlugs()
+
 export const changelogGalleries = Object.fromEntries(
   Object.entries(photosByEntryKey).map(([key, photos]) => [
     key,
     photos.map((photo) => ({
       id: photo.id,
-      // The original's name without its extension, which is its date and
-      // time: /changelog#photo-20251207_092357. Unlike an index, it doesn't
-      // move when more photos are added to the month.
-      slug: photo.originalName.replace(/\.[^.]+$/, ""),
+      slug: photoSlugs.get(photo.id),
       originalSrc: photo.originalSrc,
       originalName: photo.originalName,
       originalBytes: photo.originalBytes,

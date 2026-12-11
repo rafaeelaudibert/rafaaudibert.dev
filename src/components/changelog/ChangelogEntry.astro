@@ -1,6 +1,5 @@
 ---
 import { resolveChangelogEntry } from "../../data/changelogPhotos"
-import Link from "../Link.astro"
 
 interface Props {
   year?: number | undefined
@@ -10,7 +9,11 @@ interface Props {
 }
 
 const { year, month, wip = false } = Astro.props
-const { entryId: resolvedEntryId, photos } = resolveChangelogEntry(month, year)
+const {
+  entryId: resolvedEntryId,
+  photos,
+  galleryLabel,
+} = resolveChangelogEntry(month, year)
 // Also the month's permalink (/changelog#2025-december), which the gallery
 // falls back to when a linked photo is closed
 const entryId = Astro.props.entryId ?? resolvedEntryId
@@ -18,9 +21,24 @@ const entryId = Astro.props.entryId ?? resolvedEntryId
 
 <article class="entry" id={entryId}>
   <div class="entry-meta">
-    <h3 class="month eyebrow">
-      <Link href={`#${entryId}`} external={false} class="month-link">{month}</Link>{wip ? " · in progress 🚧" : ""}
-    </h3>
+    <div class="month-row">
+      <h3 class="month eyebrow">{month}{wip ? " · in progress 🚧" : ""}</h3>
+      {/* Outside the heading, so its label isn't read as part of the month */}
+      <button
+        type="button"
+        class="copy-link"
+        data-copy-link={entryId}
+        aria-label={`Copy link to ${galleryLabel}`}
+      >
+        <svg class="icon-link" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+        </svg>
+        <svg class="icon-check" viewBox="0 0 24 24" aria-hidden="true">
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+      </button>
+    </div>
 
     {
       photos.length > 0 && (
@@ -78,23 +96,73 @@ const entryId = Astro.props.entryId ?? resolvedEntryId
     letter-spacing: 0.08em;
   }
 
-  .month-link {
-    color: inherit;
-    text-decoration: 1px solid underline transparent;
-    text-underline-offset: 0.25em;
-    transition:
-      color var(--theme-transition),
-      text-decoration-color var(--theme-transition);
+  /* The month someone linked to */
+  .entry:target .month {
+    color: var(--accent-regular);
+  }
 
-    &:hover,
-    &:focus-visible {
-      text-decoration-color: currentColor;
+  .month-row {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  /* Shown on hover or focus; touch screens have no hover, so it stays faint */
+  .copy-link {
+    display: grid;
+    place-items: center;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--gray-400);
+    cursor: pointer;
+    opacity: 0;
+    transition:
+      opacity 0.15s ease,
+      color var(--theme-transition);
+
+    svg {
+      width: 0.875rem;
+      height: 0.875rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .icon-check {
+      display: none;
+    }
+
+    &:hover {
+      color: var(--accent-regular);
+    }
+
+    &.copied {
+      color: var(--accent-regular);
+
+      .icon-link {
+        display: none;
+      }
+
+      .icon-check {
+        display: block;
+      }
     }
   }
 
-  /* The month someone linked to */
-  .entry:target .month-link {
-    color: var(--accent-regular);
+  .entry:hover .copy-link,
+  .copy-link:focus-visible,
+  .copy-link.copied {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .copy-link {
+      opacity: 0.6;
+    }
   }
 
   .entry-photos {
@@ -179,3 +247,31 @@ const entryId = Astro.props.entryId ?? resolvedEntryId
     }
   }
 </style>
+
+<script>
+  import { capture } from "../../utils/analytics"
+  import { copyPermalink } from "../../utils/permalink"
+
+  document.addEventListener("astro:page-load", () => {
+    const status = document.getElementById("copy-link-status")
+
+    for (const button of document.querySelectorAll<HTMLButtonElement>(
+      "[data-copy-link]",
+    )) {
+      let timeout: number | undefined
+      button.addEventListener("click", async () => {
+        const id = button.dataset.copyLink
+        if (!id || !(await copyPermalink(id))) return
+
+        capture("permalink copied", { surface: "changelog", entry: id })
+        button.classList.add("copied")
+        if (status) status.textContent = "Link copied"
+        clearTimeout(timeout)
+        timeout = window.setTimeout(() => {
+          button.classList.remove("copied")
+          if (status) status.textContent = ""
+        }, 2000)
+      })
+    }
+  })
+</script>

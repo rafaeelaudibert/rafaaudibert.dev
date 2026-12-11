@@ -2,9 +2,6 @@ import { useEffect } from "react"
 import ImageGallery, { type GalleryImage } from "../ImageGallery"
 import { capture } from "../../utils/analytics"
 
-/** Photos are linked as /changelog#photo-<slug> */
-const PHOTO_HASH = "#photo-"
-
 /** Swap the fragment without a history entry or a scroll */
 function replaceHash(hash: string) {
   try {
@@ -49,9 +46,10 @@ export default function ChangelogGallery({
   // there. hashchange covers a link pasted while already on the page.
   useEffect(() => {
     const openFromHash = () => {
-      const { hash } = window.location
-      if (!hash.startsWith(PHOTO_HASH)) return
-      const slug = hash.slice(PHOTO_HASH.length)
+      // Photos are linked as /changelog#buenos-aires-skyline; month
+      // fragments match no photo and are left to the browser
+      const slug = window.location.hash.slice(1)
+      if (!slug) return
 
       for (const [galleryId, images] of Object.entries(galleries)) {
         const imageIndex = images.findIndex((image) => image.slug === slug)
@@ -93,9 +91,17 @@ export default function ChangelogGallery({
           entry: galleryId,
         })
       }
+      onCopyLink={(image, index, galleryId) =>
+        capture("permalink copied", {
+          surface: "changelog",
+          photo_id: image.id,
+          photo_index: index,
+          entry: galleryId,
+        })
+      }
       onViewImage={(image, index, galleryId) => {
         // The address bar follows the photo, so it can be shared as is
-        if (image.slug) replaceHash(PHOTO_HASH + image.slug)
+        if (image.slug) replaceHash(`#${image.slug}`)
         capture("photo viewed", {
           surface: "changelog",
           photo_id: image.id,
