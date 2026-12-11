@@ -90,11 +90,67 @@ export function resolveChangelogEntry(month: string, year?: number) {
   return { entryId: id, photos, galleryLabel }
 }
 
+/** Leaves room for a "-2" on a repeated name, keeping links within 25 */
+const MAX_SLUG_LENGTH = 23
+
+/** Words that carry no meaning in a link, dropped wherever they appear */
+const FILLER_WORDS = new Set([
+  "a", "an", "the", "in", "of", "on", "at", "to", "from", "with", "as",
+  "and", "by", "for", "during", "including", "after", "over", "s", "its",
+  "seen", "called",
+])
+
+/**
+ * "Buenos Aires skyline" → "buenos-aires-skyline": accents dropped, filler
+ * words left out, then whole words up to MAX_SLUG_LENGTH, without a dangling
+ * one- or two-letter word at the end ("barcelona-skyline-la").
+ */
+function slugify(text: string) {
+  const all = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+  const meaningful = all.filter((word) => !FILLER_WORDS.has(word))
+
+  const words: string[] = []
+  for (const word of meaningful.length > 0 ? meaningful : all) {
+    if ([...words, word].join("-").length > MAX_SLUG_LENGTH) break
+    words.push(word)
+  }
+  while (words.length > 1 && words[words.length - 1].length <= 2) words.pop()
+
+  // A single word longer than the limit is cut
+  return words.join("-") || all.join("-").slice(0, MAX_SLUG_LENGTH)
+}
+
+/**
+ * Each photo's permalink, /changelog#buenos-aires-skyline, from the subject
+ * of its description ("<Subject>, <context>"). A repeated name gets -2, -3
+ * in date order. Shortening a subject shortens its link.
+ */
+function buildPhotoSlugs() {
+  const slugs = new Map<string, string>()
+  const counts = new Map<string, number>()
+  for (const photo of travelPhotos) {
+    const subject = photo.description?.split(", ")[0] ?? ""
+    const base = slugify(subject) || slugify(photo.originalName.replace(/\.[^.]+$/, ""))
+    const count = (counts.get(base) ?? 0) + 1
+    counts.set(base, count)
+    slugs.set(photo.id, count === 1 ? base : `${base}-${count}`)
+  }
+  return slugs
+}
+
+const photoSlugs = buildPhotoSlugs()
+
 export const changelogGalleries = Object.fromEntries(
   Object.entries(photosByEntryKey).map(([key, photos]) => [
     key,
     photos.map((photo) => ({
       id: photo.id,
+      slug: photoSlugs.get(photo.id),
       originalSrc: photo.originalSrc,
       originalName: photo.originalName,
       originalBytes: photo.originalBytes,

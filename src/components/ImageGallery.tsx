@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useGalleryNavigation } from "../hooks/useGalleryNavigation"
+import { copyPermalink } from "../utils/permalink"
 import styles from "./ImageGallery.module.css"
 
 export type GalleryImage = {
@@ -7,6 +8,11 @@ export type GalleryImage = {
   id?: string
   src: string
   srcSet?: string
+  /**
+   * The image's permalink fragment, where the page opens images from the
+   * address. Images with one get a Copy link button.
+   */
+  slug?: string
   /** Full-quality file offered as a download, next to the counter */
   originalSrc?: string
   /** File name to save it under */
@@ -44,6 +50,7 @@ interface ImageGalleryProps {
    */
   onViewImage?: (image: GalleryImage, index: number, galleryId: string) => void
   onDownload?: (image: GalleryImage, index: number, galleryId: string) => void
+  onCopyLink?: (image: GalleryImage, index: number, galleryId: string) => void
 }
 
 export default function ImageGallery({
@@ -57,6 +64,7 @@ export default function ImageGallery({
   onNavigate,
   onViewImage,
   onDownload,
+  onCopyLink,
 }: ImageGalleryProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [galleryId, setGalleryId] = useState<string | null>(null)
@@ -84,6 +92,17 @@ export default function ImageGallery({
   const aspectRatio = aspectRatioOf(currentItem)
 
   const markLoaded = useCallback((src: string) => setLoadedSrc(src), [])
+
+  // The slug last copied, so "Link copied" clears on moving to another photo
+  const [copiedSlug, setCopiedSlug] = useState<string | null>(null)
+  const linkCopied = Boolean(currentItem?.slug) && copiedSlug === currentItem?.slug
+
+  async function copyLink() {
+    if (!currentItem?.slug || !galleryId) return
+    if (!(await copyPermalink(currentItem.slug))) return
+    setCopiedSlug(currentItem.slug)
+    onCopyLink?.(currentItem, currentIndex, galleryId)
+  }
 
   // A photo already in the cache (usually because it was preloaded below) is
   // complete as soon as it mounts: show it at once instead of fading it in
@@ -116,7 +135,8 @@ export default function ImageGallery({
       setGalleryId(id)
       setCurrentIndex(imageIndex)
       document.documentElement.style.overflow = "hidden"
-      dialogRef.current?.showModal()
+      // Already open when a photo link arrives over another photo
+      if (!dialogRef.current?.open) dialogRef.current?.showModal()
       onOpen?.(id)
     },
     [galleries, onOpen, setCurrentIndex],
@@ -287,6 +307,35 @@ export default function ImageGallery({
                 ) : null}
               </a>
             )}
+            {currentItem?.slug && (
+              <button type="button" className={styles.download} onClick={copyLink}>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  {linkCopied ? (
+                    <polyline points="20 6 9 17 4 12" />
+                  ) : (
+                    <>
+                      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                    </>
+                  )}
+                </svg>
+                {linkCopied ? "Link copied" : "Copy link"}
+              </button>
+            )}
+            {/* Inside the dialog: the rest of the page is inert while it's open */}
+            <span className="sr-only" aria-live="polite">
+              {linkCopied ? "Link copied" : ""}
+            </span>
           </div>
           {currentItem?.description && (
             <p className={styles.caption}>{currentItem.description}</p>

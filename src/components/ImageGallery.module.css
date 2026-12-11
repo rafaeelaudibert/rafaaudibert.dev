@@ -229,7 +229,10 @@
   color: white;
   font-family: var(--font-body);
   font-size: 0.8125rem;
+  line-height: inherit;
   text-decoration: none;
+  /* Also the Copy link button */
+  cursor: pointer;
   transition: background-color 0.15s ease;
 }
 

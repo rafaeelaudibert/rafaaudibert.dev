@@ -446,6 +446,9 @@ import {
 
       </ChangelogYear>
 
+      {/* Announces "Link copied" for the month buttons */}
+      <p class="sr-only" id="copy-link-status" aria-live="polite"></p>
+
       <ChangelogGallery
         client:idle
         galleries={changelogGalleries}
