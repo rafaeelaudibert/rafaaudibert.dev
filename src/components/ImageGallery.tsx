@@ -7,6 +7,8 @@ export type GalleryImage = {
   id?: string
   src: string
   srcSet?: string
+  /** Name for the image's permalink, where the page offers one */
+  slug?: string
   /** Full-quality file offered as a download, next to the counter */
   originalSrc?: string
   /** File name to save it under */
@@ -116,7 +118,8 @@ export default function ImageGallery({
       setGalleryId(id)
       setCurrentIndex(imageIndex)
       document.documentElement.style.overflow = "hidden"
-      dialogRef.current?.showModal()
+      // Already open when a photo link arrives over another photo
+      if (!dialogRef.current?.open) dialogRef.current?.showModal()
       onOpen?.(id)
     },
     [galleries, onOpen, setCurrentIndex],

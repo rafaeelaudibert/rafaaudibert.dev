@@ -95,6 +95,10 @@ export const changelogGalleries = Object.fromEntries(
     key,
     photos.map((photo) => ({
       id: photo.id,
+      // The original's name without its extension, which is its date and
+      // time: /changelog#photo-20251207_092357. Unlike an index, it doesn't
+      // move when more photos are added to the month.
+      slug: photo.originalName.replace(/\.[^.]+$/, ""),
       originalSrc: photo.originalSrc,
       originalName: photo.originalName,
       originalBytes: photo.originalBytes,
