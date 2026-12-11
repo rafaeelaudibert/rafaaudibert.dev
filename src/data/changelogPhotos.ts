@@ -90,19 +90,45 @@ export function resolveChangelogEntry(month: string, year?: number) {
   return { entryId: id, photos, galleryLabel }
 }
 
+/** Leaves room for a "-2" on a repeated name, keeping links within 25 */
+const MAX_SLUG_LENGTH = 23
+
+/** Words that carry no meaning in a link, dropped wherever they appear */
+const FILLER_WORDS = new Set([
+  "a", "an", "the", "in", "of", "on", "at", "to", "from", "with", "as",
+  "and", "by", "for", "during", "including", "after", "over", "s", "its",
+  "seen", "called",
+])
+
+/**
+ * "Buenos Aires skyline" → "buenos-aires-skyline": accents dropped, filler
+ * words left out, then whole words up to MAX_SLUG_LENGTH, without a dangling
+ * one- or two-letter word at the end ("barcelona-skyline-la").
+ */
 function slugify(text: string) {
-  return text
+  const all = text
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+  const meaningful = all.filter((word) => !FILLER_WORDS.has(word))
+
+  const words: string[] = []
+  for (const word of meaningful.length > 0 ? meaningful : all) {
+    if ([...words, word].join("-").length > MAX_SLUG_LENGTH) break
+    words.push(word)
+  }
+  while (words.length > 1 && words[words.length - 1].length <= 2) words.pop()
+
+  // A single word longer than the limit is cut
+  return words.join("-") || all.join("-").slice(0, MAX_SLUG_LENGTH)
 }
 
 /**
- * Each photo's permalink, /changelog#buenos-aires-skyline: the subject of its
- * description ("<Subject>, <context>"), slugified. A repeated subject gets -2,
- * -3 in date order. Shortening a subject shortens its link.
+ * Each photo's permalink, /changelog#buenos-aires-skyline, from the subject
+ * of its description ("<Subject>, <context>"). A repeated name gets -2, -3
+ * in date order. Shortening a subject shortens its link.
  */
 function buildPhotoSlugs() {
   const slugs = new Map<string, string>()
