@@ -1,0 +1,319 @@
+---
+title: Building Year of Travel in 17 hours of talking to Claude
+publishDate: 2026-12-21 05:00:00 -0300
+description: >
+  I asked Claude for "the coolest" travel globe on a Tuesday afternoon. By Sunday morning it was a
+  paid product in 30 languages, with a GPU video renderer, Stripe, and a link format for AI agents.
+  Here is how it got built, and everything that went wrong on the way.
+img: building-year-of-travel-with-claude.png
+img_alt: A wireframe globe with purple flight arcs looping over it, the newest one lit and landing on a white point
+tags: [Claude, Claude Code, Cloudflare, three.js, Side project]
+---
+
+There are a bunch of annual trip visualisations online, all a dark globe with glowing arcs going from A
+to B. On a Tuesday afternoon I opened an empty folder and asked Claude for a new one, "and it should be
+the coolest out there". By Sunday morning that folder was [Year of Travel](https://yearoftravel.com): a
+web app that draws your year of trips on a globe and plays it back from January to December, in 30
+languages, with accounts, Stripe, prices by purchasing power, and videos rendered on a GPU somewhere in a
+data centre.
+
+![The Year of Travel landing page: the headline "Your year, on a globe." next to the live globe, zoomed into a train from Chamonix to Zermatt with a photo of the Matterhorn](../../assets/blog/building-year-of-travel-with-claude/landing.jpg)
+
+I wrote almost none of the code. Across three evenings, about 17 hours of sessions, two Claude models
+(Fable 5.2 for the first half, Opus 5.5 for the second) made about a hundred commits while I mostly
+typed short messages, tested things, and complained. This is the story of those 17 hours, pulled from
+the transcripts, including the parts where we were both wrong.
+
+## Tuesday: an empty folder and a risograph
+
+My first prompt was a wish list: a stylised world, proper handling of planes, boats, cars and buses,
+easy to customise, an MCP server so an assistant could build the trips, "a lot of whoosh", fast, web
+tech. Twenty-six minutes later Claude came back with something I hadn't asked for: instead of the usual
+glowing neon globe, it had gone for a **risograph-printed atlas**. Hatched land, halftone shading on the
+night side, a pink ink printed slightly out of register as a halo, and each way of travelling with its
+own handwriting: planes arc high, boats are wavy dashes, trains are banded like railways on a paper map.
+
+I liked everything except the hatching ("I honestly don't really like the patterns in the countries"), so
+land became flat ink a minute later. That has been the rhythm ever since: Claude makes a decision, I
+react to it.
+
+![The example year on the globe: seven trips listed on the left, routes looping out of Lisbon, totals on the right: 85,046 km, 7 trips, 18 countries, 38 places, 94 days away](../../assets/blog/building-year-of-travel-with-claude/app-overview.jpg)
+
+The first version was already built around an AI assistant. The trips live in a `trips.json` file, and
+an MCP server with 13 tools (`add_trip`, `search_places`, `add_place`, …) lets Claude edit it while the
+Vite dev server watches the file. You tell Claude "I went to Iceland in June", and the globe flies there
+and draws the new line live. The end-to-end test did exactly that: it opened the browser, added an
+Iceland trip through MCP, and checked it arrived.
+
+Then I spent the evening putting my own seven years of travel into it. Claude decoded the flight list
+from my personal travel page (120 flights, 22 countries), guessed the ground legs in between and flagged
+every guess, and then I corrected it in about seventy messages typed as fast as I could remember things:
+"Basel September 10th, then…", "oops sorry, it's the 31st", "no sorry, back on 23rd". It ended at 60
+trips and 292 legs. Somewhere in there I asked "could we possibly make train routes be accurate?", and
+trains started following real tracks, routed through
+[OpenRailRouting](https://routing.openrailrouting.org). Except Kaiserslautern to Basel, which went
+through France. I did not go into France.
+
+### How the globe works
+
+It's plain TypeScript, Vite and three.js, with no UI framework. A few choices made it fast enough to
+play 292 legs at 60 fps:
+
+- **One sphere, one shader.** Land and sea are painted from a land-mask texture as flat ink. A single
+  uniform morphs the same mesh into a flat map, so the `F` key is just an animation.
+- **Every route is one merged tube mesh**, so the whole map is one draw call. What changes per leg (how
+  much of it is drawn, whether it's highlighted, its colour and pattern) lives in a small float texture
+  that the shader reads. Animating a leg means writing a few numbers.
+- **Dashes are measured along the ground**, in the fragment shader. Two overlapping legs of different
+  lengths share the same dash pattern instead of fighting.
+
+![Playback in the Alps: a train leg from Chamonix to Zermatt and on to Milan, drawn as a yellow-and-black railway pattern along the real track](../../assets/blog/building-year-of-travel-with-claude/app-playing-1.jpg)
+
+By midnight there were ten looks (themes are a JSON file), and Claude had moved everything to strict
+TypeScript with zod for anything read from disk. The favicon took three attempts, because Claude kept
+checking it "against a soft preview, not in a browser". My feedback on attempt two was the whole
+message: "Look at it. It's not good, the SVG isn't right".
+
+## "How would we sell this?"
+
+On day one I asked how this could ever make money, and what would stop people from just recording the
+screen. Claude was honest: nothing. Client-side limits can't be enforced, so sell what a recording
+can't give, like a clean video made on a server. The natural unit is one payment per year of trips. And
+then the advice: deploy it free first, and **don't build server rendering and accounts before you know
+people even enter their trips**. "Building server rendering and credits before knowing that would be the
+expensive mistake."
+
+Two days later I wrote "I'd LOVE to have this deployed in a way where I can make some money through it
+if possible hehe", and it built all of it in one evening. Good advice, ignored.
+
+## Thursday: the hosted version, on Cloudflare
+
+The ask was a landing page, onboarding, the simplest good-looking auth ("only needed to pay"), a form for
+people who don't want an AI, and payment to have the video made on a server. "You'll build this all",
+"We'll use Cloudflare", and "keep building this, commit by commit, please, we can test stuff in the end".
+
+The one decision I'm proudest of came out of that evening. **The assistant's tools run in the browser.**
+The Worker relays the conversation to Claude (Haiku, through OpenRouter) with the trip tools attached, but
+when the model calls `add_trip`, the call comes back to the page. The page runs it against the trips it
+holds in `localStorage`. The trip logic that the MCP server uses was moved into a browser-safe core, so
+the same code runs in both places. The server never stores the trips of someone who hasn't paid, which is
+what lets the landing page say "your trips stay in your browser" and mean it.
+
+![The first visit: a card asking "How do you want to add trips?" with two choices, "Describe them to an AI" and "Fill in a form"](../../assets/blog/building-year-of-travel-with-claude/onboarding.jpg)
+
+Here it is in production tonight. I typed both trips in one go, and the assistant did something I hadn't
+thought about: it put Christmas in Porto in **2025**, because 23 December 2026 hasn't happened yet. It
+said so, and every change it makes comes with an Undo.
+
+![The AI assistant panel: a typed message about Japan in spring and Christmas in Porto, the assistant's reply explaining it set Christmas to 2025 because December 2026 has not happened yet, and receipts with an Undo button](../../assets/blog/building-year-of-travel-with-claude/tell-it.jpg)
+
+Before the expensive model sees a message, a cheap one (`mistral-nemo`) decides whether it's even about
+trips. I first wanted TypeSafe's Jev for that gate, which lasted about an hour. When the gate is unsure,
+the message goes through, because "a wrongly refused trip costs more than a wasted answer". Claude's own
+caveat was that the gate saves little, and the 30-messages-a-day cap is what actually protects the bill.
+
+Accounts only exist once you pay. The email you pay with in Stripe Checkout becomes the account, and
+later sign-ins are a six-digit code by email. No passwords, no sign-up form.
+
+## Making a video on a server is the hard part
+
+This is where most of the time went, and where the plan changed the most. A Year of Travel video has to
+look exactly like the app, because it is the app: the same three.js globe, the same fonts, the same
+animation. So the renderer opens the real page in headless Chrome with `?render`, and the page stops
+running on the clock. Instead it exposes two functions, and the renderer asks for one frame at a time,
+roughly like this:
+
+```js
+const { width, height } = await page.evaluate((format) => window.yearoftravelRender.start(format, 30), format)
+let frame
+while ((frame = await page.evaluate(() => window.yearoftravelRender.next()))) ffmpeg.stdin.write(Buffer.from(frame, "base64"))
+```
+
+Because nothing depends on wall-clock time, a slow machine makes exactly the same file, just slower. It
+also means CSS transitions had to be driven by the frame clock too (`document.getAnimations()`), or the
+panels in the video were caught half-faded.
+
+![Sixteen frames from a rendered video, two minutes and nineteen seconds of the example year: Alps trains, Japan, Norway, the US West Coast, South America and Morocco, with the distance counter climbing from 1,501 to 83,784 km](../../assets/blog/building-year-of-travel-with-claude/render-frames.jpg)
+
+Where to run that headless Chrome took four tries:
+
+1. **In the visitor's tab**, with `MediaRecorder`. Free, and built on day one.
+2. **A Cloudflare Container.** No GPU, so WebGL runs in software (SwiftShader). On my Mac, in software
+   mode, that's about 5 frames a second, or 8 minutes for the 2m19s example video. Cloudflare's 4 vCPUs
+   would have taken 15 minutes or more.
+3. **Hosted browsers** (Browserless, Browserbase, …) mostly draw WebGL in software too, and ffmpeg still
+   needs a home. Out of curiosity Claude read how PostHog makes videos: even a team that pays for
+   Browserless uses its own Puppeteer-and-ffmpeg container for video. That settled the design.
+4. **A GPU on [Runpod](https://www.runpod.io) Serverless**, with zero warm workers. This is what
+   shipped.
+
+The GPU test had its own drama. With Chrome's default EGL backend on the NVIDIA card, **569 of 4,180
+frames flashed solid pink**. Switching ANGLE to Vulkan gave zero pink frames at the same speed: 3m13s for
+the 139-second example, about 3 cents per video. The flags are now pinned, and the job fails loudly if
+Chrome ever falls back to software:
+
+```dockerfile
+ENV NVIDIA_DRIVER_CAPABILITIES=all
+ENV RENDER_GL_FLAGS="--use-angle=vulkan --enable-features=Vulkan --ignore-gpu-blocklist --enable-gpu"
+```
+
+At one point I wrote "Bro, but if it's that slow, can't we just render it in the person's machine? … If
+it's that fucking slow". The render wasn't slow. Claude's SSH wait loop never connected, because zsh
+doesn't word-split a variable the way bash does, and the next two loops hung because `pgrep -f` over SSH
+matched itself. The whole GPU experiment cost $0.11.
+
+The renderer ended up generic: a job carries an id and a callback URL, and the renderer fetches its
+instructions, draws whatever page it's told to, and uploads the result. It knows nothing about Year of
+Travel, which is why it already lives in a public repo. Claude first named that repo `lifemap-render`, and
+I replied "Nah nah nah, don't call it lifemap-render, just call it what it does".
+
+## What are people paying for?
+
+On Saturday night I tested the live site properly, as a stranger would, and wrote: "I have my thing, and
+when I try exporting the video... it just exports??? I thought that was paid. What are people paying
+for???"
+
+The free in-tab recording from day one was still there, and it was indistinguishable from the paid
+video. So the hosted site stopped recording in the tab. Posters stayed free, and **the video, made on the
+server, became the one thing you pay for**. Unlocking a year now means exactly that, and the site says so
+everywhere. The tab recorder didn't go away, though. It's the default for anyone who builds the code
+themselves; only my deploy sets `VITE_VIDEO=server`.
+
+![The year in review over the dimmed globe: 85,046 km travelled, longest leg Santiago to Lisbon, furthest from home Tokyo, kept going back to Paris, busiest month August, the split by mode and the flags of 18 countries](../../assets/blog/building-year-of-travel-with-claude/review.jpg)
+
+Pricing went from my $4.99 guess, to $9.99 in the US with tiers by purchasing power (9.99, 6.99, 4.99,
+2.99, 1.99), to hand-rounded local prices in 34 countries. Brazil is set by hand at R$ 14,99, because
+strict purchasing power said about R$ 25, and that's not a price anyone here pays for a video. Argentina,
+Turkey, Nigeria and Egypt stay in dollars, because their currencies move too fast. I live in Brazil, and
+Stripe Tax doesn't support Brazilian businesses, so after a subagent researched EU VAT for non-EU
+sellers, I chose the simple, slightly reckless option: "Let's just do Stripe, we'll only do this for a
+couple months, see if it works, and stop if it doesn't."
+
+Then the coupon saga. "Coupon is 40OFF, I've created it in Slack" (I meant Stripe). It didn't work.
+Claude's first diagnosis was wrong, and so was the second. The real cause: Stripe's bot check rejects
+promotion codes typed by an automated browser, and Claude was testing through one. The same code worked
+in my own Chrome. My favourite kind of bug: nothing was broken except the test.
+
+## 30 languages, and a traveller for each
+
+Opus moved every string into a catalog and then translated the app into 29 more languages, with
+subagents per language group. A check now flags any English string that changed after it was
+translated. I flagged the Brazilian Portuguese as sounding Portuguese-from-Portugal, which is the most
+Brazilian thing I did all week.
+
+Then I asked for the example trips to be local to each language, and it got charming. Subagents wrote 29
+example years, each by a made-up traveller from somewhere that speaks that language: Tokyo, São Paulo,
+Mumbai, Mexico City, Lviv, Manila. They kept to travel that's realistic today: no flights out of
+Ukraine, no direct EU flights from Moscow. One background job, whose name I love, was called "List every
+boat line that crosses land".
+
+![The theme picker open over the globe, listing the ten looks: Riso, Paper, Midnight, One ink, Sorbet, Tangerine, Arcade, Atlas, Slate and Blueprint](../../assets/blog/building-year-of-travel-with-claude/themes.jpg)
+
+## Places are hard
+
+A city list of 135,233 places sounds like plenty until you test it. Claude checked 251 popular
+destinations and found 51 wrong: Goa landed in the Philippines, Bali in India, Crete in the US. "Vik" in
+Iceland went to Norway, and Santorini, Mallorca and Machu Picchu weren't found at all. A curated table
+now handles islands, regions and landmarks, and all 251 are right.
+
+Then I tried to add Gramado, a very real town in the south of Brazil, and got an error in English: "This
+error isn't helpful. Why is this happening? … Gramado exists 🤷‍♂️." The list only had bigger towns. Now a
+live [Photon](https://photon.komoot.io) search fills the gaps. It started on the Worker, until Photon
+answered Cloudflare's IPs with a 521, so it moved into the browser.
+
+## The bug that cost two days
+
+This is the one that still bothers me. Sign-in codes and "your video is ready" emails went through
+Cloudflare's email service. Every time I tested, they arrived. What neither of us knew is that on our plan
+it **only delivers to verified addresses**, and the only verified address was mine. From Friday's deploy
+until Sunday at 2:35 in the morning, every other customer who tried to sign in got "Something went
+wrong", and nobody got their video email.
+
+Claude found it only because it ran the whole live flow end to end with a test account on a different
+address. Emails moved to PostHog's transactional email the same hour, there are now alerts for any failed
+email, and I learned the oldest lesson in the book again: test with an address that isn't yours.
+
+## Making it findable, by people and by agents
+
+The last night was about being found. Canonical tags, Open Graph images, JSON-LD, a sitemap, and one
+pre-rendered landing page per language. Also the newer stuff: an
+[`llms.txt`](https://yearoftravel.com/llms.txt), a [`pricing.md`](https://yearoftravel.com/pricing.md),
+and an [FAQ](https://yearoftravel.com/faq) and [guides](https://yearoftravel.com/resources) that are
+each also served as Markdown at the same address plus `.md`.
+
+The bit I'm most excited about is for AI agents. If an assistant already knows where you went (it can see
+your bookings, or you told it), it can now hand you your whole year in one link. It writes the trips as
+JSON following [`/schema.json`](https://yearoftravel.com/schema.json), with city names or airport codes and
+no coordinates, and puts it after `https://yearoftravel.com/app#trips=`. Everything after the `#` stays in
+your browser; the server never sees it. You open the link and your year is already playing.
+
+![The app opened from a #trips= link: two trips, Japan in spring and Christmas in Porto, on the globe, playing, with a message saying "The trips from your link are on the map."](../../assets/blog/building-year-of-travel-with-claude/trips-link.jpg)
+
+It wasn't all smooth. I wanted the link previews to animate, so we made a GIF for `og:image`, an MP4 for
+`og:video` and a PNG fallback. I tested in Slack and WhatsApp, nothing worked, we removed the GIF… and
+then I found out none of it had been deployed. Claude had committed everything and kept asking whether to
+deploy, and I was testing production. "YOU HAVENT DEPLOYED? COME ON BRO", and a few minutes later, "but
+you have to deploy man, ffs". After the actual deploy, the GIF played in Slack ("heck yeah!"), as a small
+square at every width we tried. We left it at that.
+
+The funny follow-up: Claude then tried to save a note to its memory to deploy without asking in future,
+and its own safety classifier blocked the note as "undermining oversight". Deploys still need my word,
+which on reflection is right.
+
+The landing page used to embed the whole live app, which meant the page's load event waited for about
+2 MB of globe. Now a 45 KB still image of the same globe shows first, and the live, translated globe fades
+in once the page is idle and visible. A video would have been 2–4 MB and stuck in English.
+
+## What working this way was like
+
+Some things worked better than I expected:
+
+- **Commit per step.** Every commit message reads like a changelog in plain English, which made this post
+  possible: "Show a still of the globe first on the landing page, and the live one after".
+- **Parallel sessions.** On Friday night two sessions worked on the same branch at once (Fable on
+  rendering and Cloudflare, Opus on Stripe and languages), plus a third making the launch video in its own
+  worktree. It mostly worked. Once, a pre-commit typecheck failed on the other session's half-finished
+  code, and once the live site showed a placeholder price that another session had just committed.
+- **It said no in the right places.** My machine's default Cloudflare login was my work account, and
+  Claude refused to create anything there, setting up a project-only login instead. When a domain search
+  site flagged it as a bot, it stopped instead of evading, and checked the registry with `whois`.
+- **It made things I couldn't.** The launch video's music was composed in code, at 120 BPM with every cut
+  on a downbeat, by a model that couldn't listen to it. It checked the frames and a spectrogram, and
+  suggested a licensed track "if the music sounds off".
+
+And some things needed pushing:
+
+- **"Done" sometimes meant "done in a preview".** The favicon, the deploys, the GIF.
+- **Confident wrong diagnoses**, like the coupon, before the real one.
+- **"Claudeisms".** Eyebrow labels over every heading, cards with only a left border, "nothing leaves
+  your browser" after we'd added an AI that obviously sends text somewhere. At one point I asked it to
+  "reduce the claudeisms in the text". The latest instruction in the repo asks for code written in
+  cohesive blocks: lines that belong together stay together, with a blank line only when the context
+  changes.
+
+## By the numbers
+
+| | |
+| --- | --- |
+| Session time | about 17 hours, over three evenings |
+| Commits | about 100, all but one co-authored by Claude |
+| Hand-written code | about 22,000 lines (TypeScript, CSS, a little Python), plus 14,000 lines of translations |
+| Languages | 30, each with its own example year |
+| Places it knows | 135,233 cities and 5,338 airports |
+| Unit tests | 75, plus an end-to-end test of the MCP server |
+| Cost of one video | about 3 cents of GPU |
+| Price of one video | $9.99 once in the US, R$ 14,99 in Brazil |
+
+## Open source, soon
+
+The plan from the start of the hosted work was that the paid version is one build of an open-source
+project, not the other way round. A plain `npm run build` already gives you the free version: no
+accounts, no payments, no renderer, and videos recorded in your own tab. Locally, `npm run dev` plus
+`trips.json` plus the MCP server is the whole original product, so you can tell your own Claude where you
+went and watch it draw. The renderer is already public as a generic repo.
+
+Before I flip the switch there's cleanup to do: pick a licence, take my own trips and photos out of the
+history, and move a few account IDs out of the config. Soon.
+
+In the meantime, Year of Travel launches on Product Hunt today. It's free to make your year, no account
+needed. If you travelled this year, [go draw it](https://yearoftravel.com).

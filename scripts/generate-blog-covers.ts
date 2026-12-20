@@ -306,6 +306,42 @@ function awsToCloudflare() {
   return wrap(s)
 }
 
+/** A globe with a year of trips arcing over it, the newest leg lit and landing on a white point. */
+function buildingYearOfTravel() {
+  let s = ""
+  const cx = W / 2
+  const cy = H / 2 + 20
+  const r = 330
+  const at = (dx: number, dy: number) => ({ x: cx + dx, y: cy + dy })
+  // A leg as a curve pulled out past the globe's edge, like a flight seen from space
+  const arc = (a: { x: number; y: number }, b: { x: number; y: number }, pull: { x: number; y: number }, extra: string) =>
+    `<path d="M${a.x} ${a.y} Q ${pull.x} ${pull.y} ${b.x} ${b.y}" ${extra}/>`
+
+  // The globe and two meridians and parallels
+  s += `<circle cx="${cx}" cy="${cy}" r="${r}" stroke="${GREY}" fill="${PURPLE}" fill-opacity="0.12"/>`
+  s += `<ellipse cx="${cx}" cy="${cy}" rx="${r * 0.42}" ry="${r}" stroke="${GREY_DIM}"/>`
+  s += `<ellipse cx="${cx}" cy="${cy}" rx="${r * 0.8}" ry="${r}" stroke="${GREY_DIM}" stroke-dasharray="10 14"/>`
+  s += line(cx - r * 0.94, cy - r * 0.34, cx + r * 0.94, cy - r * 0.34, `stroke="${GREY_DIM}"`)
+  s += line(cx - r * 0.94, cy + r * 0.34, cx + r * 0.94, cy + r * 0.34, `stroke="${GREY_DIM}" stroke-dasharray="10 14"`)
+
+  // The trips: older legs in purple, one long loop leaving the globe, the newest leg lit
+  const lisbon = at(-150, 40)
+  const tokyo = at(210, -150)
+  const andes = at(60, 230)
+  const north = at(-235, -175)
+  s += arc(lisbon, north, at(-470, -120), `stroke="${PURPLE}"`)
+  s += arc(andes, lisbon, at(-420, 330), `stroke="${PURPLE}"`)
+  s += arc(tokyo, andes, at(560, 170), `stroke="${PURPLE}" stroke-dasharray="10 14"`)
+  s += arc(lisbon, tokyo, at(-40, -470), `stroke="${PURPLE_LIGHT}" stroke-width="8"`)
+
+  // Places, and where the playback is now
+  for (const p of [lisbon, andes, north]) {
+    s += `<circle cx="${p.x}" cy="${p.y}" r="14" stroke="${GREY}" fill="${NAVY}"/>`
+  }
+  s += `<circle cx="${tokyo.x}" cy="${tokyo.y}" r="20" stroke="${WHITE}" fill="${WHITE}"/>`
+  return wrap(s)
+}
+
 const COVERS: Record<string, () => string> = {
   "asymptotic-notations-and-basic-sorting-algorithms": basicSorting,
   "intermediate-sorting-algorithms": intermediateSorting,
@@ -313,6 +349,7 @@ const COVERS: Record<string, () => string> = {
   "a-functional-view-over-advent-of-code-with-dart": dartAdventOfCode,
   "applying-for-a-job-in-2024": jobSearch,
   "migrating-from-aws-to-cloudflare-with-claude": awsToCloudflare,
+  "building-year-of-travel-with-claude": buildingYearOfTravel,
 }
 
 await mkdir(OUT_DIR, { recursive: true })
