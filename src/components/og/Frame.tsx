@@ -12,7 +12,8 @@ interface Props {
 /**
  * The shared chrome of every OG image: the site's header gradient as the
  * background, a mono eyebrow with the domain, and a thin accent rule.
- * satori only supports flexbox, so every box declares display: flex.
+ * satori paints like a browser: the background layers are absolutely
+ * positioned, so the content has to be positioned too or it ends up under them.
  */
 export default function Frame({ assets, section, children }: Props) {
   return (
@@ -47,6 +48,7 @@ export default function Frame({ assets, section, children }: Props) {
 
       <div
         style={{
+          position: "relative",
           display: "flex",
           flexDirection: "column",
           flexGrow: 1,
