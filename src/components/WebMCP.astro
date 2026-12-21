@@ -23,7 +23,7 @@
     title?: string
     description: string
     inputSchema?: object
-    annotations?: { readOnlyHint?: boolean }
+    annotations?: { readOnlyHint?: boolean; consequentialHint?: boolean }
     execute: (input: object, options: { signal: AbortSignal }) => Promise<unknown>
   }
 
@@ -79,12 +79,15 @@
     const { tools } = await rpc<{ tools: McpTool[] }>("tools/list", {})
 
     for (const tool of tools) {
+      const readOnly = tool.annotations?.readOnlyHint ?? false
       await modelContext.registerTool({
         name: tool.name,
         title: tool.title,
         description: tool.description ?? tool.title ?? tool.name,
         inputSchema: tool.inputSchema,
-        annotations: { readOnlyHint: tool.annotations?.readOnlyHint ?? false },
+        // MCP has no consequentialHint. The one tool that isn't read-only
+        // sends an email, which can't be taken back
+        annotations: { readOnlyHint: readOnly, consequentialHint: !readOnly },
         execute: async (input, { signal }) => {
           const result = await rpc<{ content: McpContent[]; isError?: boolean }>(
             "tools/call",
