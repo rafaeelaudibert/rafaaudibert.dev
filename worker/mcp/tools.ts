@@ -31,11 +31,21 @@ import {
 } from "../../src/data/travel"
 import { COUNTRY_CODE_TO_LONG_NAME, countryCodeToFlag } from "../../src/data/countries"
 import type { BlogIndexEntry } from "../../src/data/blogIndex"
+import {
+  hasText,
+  isEmailAddress,
+  MAX_EMAIL_LENGTH,
+  MAX_MESSAGE_LENGTH,
+  MAX_SUBJECT_LENGTH,
+} from "../../src/utils/contact"
+import type { ContactMessage } from "../contact"
 import { htmlToMarkdown } from "./text"
 
 export type ToolContext = {
   loadBlogIndex: () => Promise<BlogIndexEntry[]>
   loadLlmsTxt: () => Promise<string>
+  /** Emails me. Throws a ToolError when the message can't or mustn't go out. */
+  sendMessage: (message: ContactMessage) => Promise<void>
   /**
    * True when the request carried the private key. No tool uses it yet; it
    * is the hook for exposing non-public information later.
@@ -50,6 +60,11 @@ export type ToolDefinition<Shape extends z.ZodRawShape = z.ZodRawShape> = {
   inputSchema: Shape
   /** Only registered for privileged requests. Nothing is private yet. */
   private?: boolean
+  /**
+   * The tool does something rather than look something up. Clients are told,
+   * so they can ask their user before calling it.
+   */
+  writes?: boolean
   handler: (
     args: z.infer<z.ZodObject<Shape>>,
     ctx: ToolContext
@@ -304,6 +319,39 @@ const getBlogPost = defineTool({
   },
 })
 
+const sendMessage = defineTool({
+  name: "send_message",
+  title: "Send Rafa a message",
+  description:
+    "Email Rafa a message on behalf of the user. It is delivered to Rafa's inbox for real and cannot be recalled, so only call it when the user asked to get in touch, and show them the final text and the reply address first. Rafa replies by email to the address in `from`.",
+  writes: true,
+  inputSchema: {
+    from: z
+      .string()
+      .max(MAX_EMAIL_LENGTH)
+      .describe("The user's own email address, where Rafa's reply goes. Ask the user for it; never guess."),
+    subject: z.string().max(MAX_SUBJECT_LENGTH).optional().describe("One line saying what it is about."),
+    message: z
+      .string()
+      .max(MAX_MESSAGE_LENGTH)
+      .describe("The message, in plain text. Say who is writing."),
+  },
+  handler: async ({ from, subject, message }, ctx) => {
+    const address = from.trim()
+    if (!isEmailAddress(address)) {
+      throw new ToolError(`"${from}" is not an email address. Ask the user for theirs.`)
+    }
+    if (!hasText(message)) throw new ToolError("The message is empty.")
+
+    await ctx.sendMessage({
+      from: address,
+      subject: (subject ?? "").replace(/\s+/g, " ").trim(),
+      message: message.trim(),
+    })
+    return { sent: true, repliesGoTo: address }
+  },
+})
+
 export const TOOLS: ToolDefinition[] = [
   getProfile,
   getResume,
@@ -312,6 +360,7 @@ export const TOOLS: ToolDefinition[] = [
   getTravelSummary,
   listBlogPosts,
   getBlogPost,
+  sendMessage,
 ]
 
 export const toolsFor = (privileged: boolean) =>

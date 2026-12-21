@@ -21,7 +21,8 @@
     // route here.
     "run_worker_first": ["/mcp", "/mcp/", "/api/*"]
   },
-  // The email composer's mail (worker/contact.ts). Sending is free only to a
+  // Mail from the email composer (worker/contact.ts) and from the MCP server's
+  // send_message tool (worker/mcp/server.ts). Sending is free only to a
   // verified Email Routing destination address, which the CONTACT_TO secret
   // holds: me@rafaaudibert.dev is a routing address, not a destination, and
   // the binding refuses it ("destination address is not a verified
@@ -33,8 +34,17 @@
   // the account.
   "ratelimits": [
     { "name": "CONTACT_VISITOR_LIMIT", "namespace_id": "1001", "simple": { "limit": 3, "period": 60 } },
-    { "name": "CONTACT_GLOBAL_LIMIT", "namespace_id": "1002", "simple": { "limit": 6, "period": 60 } }
+    { "name": "CONTACT_GLOBAL_LIMIT", "namespace_id": "1002", "simple": { "limit": 6, "period": 60 } },
+    // send_message has no Turnstile, so it is held tighter and counted apart:
+    // agents flooding it leave the composer working.
+    { "name": "MCP_MESSAGE_VISITOR_LIMIT", "namespace_id": "1003", "simple": { "limit": 2, "period": 60 } },
+    { "name": "MCP_MESSAGE_GLOBAL_LIMIT", "namespace_id": "1004", "simple": { "limit": 3, "period": 60 } }
   ],
+  // send_message's daily cap, counted in one place (worker/mcp/quota.ts).
+  "durable_objects": {
+    "bindings": [{ "name": "MCP_MESSAGE_QUOTA", "class_name": "MessageQuota" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MessageQuota"] }],
   "routes": [
     { "pattern": "rafaaudibert.dev", "custom_domain": true },
     { "pattern": "www.rafaaudibert.dev", "custom_domain": true }

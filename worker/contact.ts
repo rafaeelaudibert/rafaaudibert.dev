@@ -40,6 +40,42 @@ const SENDER = { name: site.domain, email: `contact@${site.domain}` }
 const MAX_BODY_BYTES = 20_000
 const SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 
+export interface ContactMessage {
+  /** The writer's own address, typed by them and checked by nobody. */
+  from: string
+  /** One line: whitespace is collapsed by whoever builds this. */
+  subject: string
+  message: string
+}
+
+/**
+ * Puts one message in my inbox. Shared by the email form and the MCP server's
+ * send_message tool, which have each validated and rate limited it by now.
+ * `via` finishes the sentence "Sent through ..." at the top of the mail.
+ */
+export async function deliverMessage(
+  binding: SendEmail,
+  to: string,
+  { from, subject, message }: ContactMessage,
+  { via, tag }: { via: string; tag: string }
+) {
+  await binding.send({
+    from: SENDER,
+    to,
+    // Replying from the inbox answers the person who wrote
+    replyTo: from,
+    // The subject says first where the message came in, and so does the body
+    // before any of the sender's words
+    subject: `[${tag}] ${subject || "New message"}`,
+    text: [
+      `Sent through ${via}.`,
+      `The sender typed their own address and nothing checked it: ${from}`,
+      "",
+      message,
+    ].join("\n"),
+  })
+}
+
 const reply = (body: Record<string, unknown>, status = 200, headers?: HeadersInit) =>
   Response.json(body, {
     status,
@@ -53,7 +89,7 @@ const fail = (error: string, status: number, headers?: HeadersInit) => reply({ e
  * through its own visitors, so only this site's pages are let in. Anything
  * that isn't a browser sends neither header and is left to Turnstile.
  */
-function isFromAnotherSite(request: Request, url: URL) {
+export function isFromAnotherSite(request: Request, url: URL) {
   const fetchSite = request.headers.get("sec-fetch-site")
   if (fetchSite) return fetchSite !== "same-origin"
 
@@ -246,21 +282,12 @@ export async function handleContact(request: Request, env: ContactEnv): Promise<
   }
 
   try {
-    await env.CONTACT_EMAIL.send({
-      from: SENDER,
-      to: env.CONTACT_TO,
-      // Replying from the inbox answers the person who wrote
-      replyTo: from,
-      // The subject says first that it came through the form, and so does the
-      // body before any of the visitor's words
-      subject: `[${site.domain}] ${subject || "New message"}`,
-      text: [
-        `Sent through the email form on ${site.domain}.`,
-        `The sender typed their own address and nothing checked it: ${from}`,
-        "",
-        message,
-      ].join("\n"),
-    })
+    await deliverMessage(
+      env.CONTACT_EMAIL,
+      env.CONTACT_TO,
+      { from, subject, message },
+      { via: `the email form on ${site.domain}`, tag: site.domain }
+    )
   } catch (error) {
     console.error("The send_email binding rejected the email form's message:", error)
     return fail("The email didn't go through.", 502)

@@ -29,6 +29,9 @@ import { handleMcpRequest, MCP_PATH, type McpEnv } from "./mcp/server"
 import { handleContact, type ContactEnv } from "./contact"
 import { CONTACT_PATH } from "../src/utils/contact"
 
+// The runtime looks Durable Object classes up among the entry point's exports
+export { MessageQuota } from "./mcp/quota"
+
 interface Env extends McpEnv, ContactEnv {
   ASSETS: Fetcher
 }
