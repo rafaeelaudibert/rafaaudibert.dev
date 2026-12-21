@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import createGlobe from "cobe"
+import createGlobe, { type Arc } from "cobe"
 import type { AirportCode, CountryCode } from "../data/travel"
 import { capture } from "../utils/analytics"
 import { joinerWithAnd } from "../utils/string"
@@ -36,41 +36,6 @@ const INITIAL_PHI = -0.9 // mid-Atlantic between Americas and Europe
 const INITIAL_THETA = 0.2
 const ARC_GROW_SPEED = 1 / 40 // progress per frame (0→1), 40 frames ≈ 670ms per arc
 const ARC_PAUSE_FRAMES = 30 // ~0.5s pause between arcs
-const toRad = (d: number) => (d * Math.PI) / 180
-
-// Interpolate a point along the great circle from A to B at parameter t (0→1)
-function interpolateGreatCircle(
-  from: [number, number],
-  to: [number, number],
-  t: number
-): [number, number] {
-  const lat1 = toRad(from[0]),
-    lng1 = toRad(from[1])
-  const lat2 = toRad(to[0]),
-    lng2 = toRad(to[1])
-  const d = Math.acos(
-    Math.min(
-      1,
-      Math.max(
-        -1,
-        Math.sin(lat1) * Math.sin(lat2) +
-          Math.cos(lat1) * Math.cos(lat2) * Math.cos(lng2 - lng1)
-      )
-    )
-  )
-  if (d < 1e-6) return to
-  const A = Math.sin((1 - t) * d) / Math.sin(d)
-  const B = Math.sin(t * d) / Math.sin(d)
-  const x =
-    A * Math.cos(lat1) * Math.cos(lng1) + B * Math.cos(lat2) * Math.cos(lng2)
-  const y =
-    A * Math.cos(lat1) * Math.sin(lng1) + B * Math.cos(lat2) * Math.sin(lng2)
-  const z = A * Math.sin(lat1) + B * Math.sin(lat2)
-  return [
-    (Math.atan2(z, Math.sqrt(x * x + y * y)) * 180) / Math.PI,
-    (Math.atan2(y, x) * 180) / Math.PI,
-  ]
-}
 
 function anchorCss(id: string, extra: string[] = []): string {
   return [
@@ -316,9 +281,8 @@ export default function TravelGlobe({
     let arcProgress = 0
     let arcPauseCounter = 0
     let hasMarkedAllRevealed = false
-    const completedArcs: Array<{ from: [number, number]; to: [number, number] }> =
-      []
-    let cachedArcs: typeof completedArcs = []
+    const completedArcs: Arc[] = []
+    let cachedArcs: Arc[] = []
     let arcsDirty = false
 
     // Main animation loop
@@ -392,11 +356,8 @@ export default function TravelGlobe({
                 ...cachedArcs,
                 {
                   from: arcs[currentArcIndex].from,
-                  to: interpolateGreatCircle(
-                    arcs[currentArcIndex].from,
-                    arcs[currentArcIndex].to,
-                    arcProgress
-                  ),
+                  to: arcs[currentArcIndex].to,
+                  progress: arcProgress,
                 },
               ]
             : cachedArcs
