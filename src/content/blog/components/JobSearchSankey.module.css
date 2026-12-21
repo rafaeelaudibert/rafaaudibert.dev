@@ -1,0 +1,119 @@
+/* Framed like the charts in the sorting series (sorting-algorithms/ui.module.css),
+   with the same colors as their palette. */
+
+.figure {
+  --blue: #3b6fd8;
+  --teal: #0f9d8a;
+  --purple: #7611a6;
+  --amber: #d98a00;
+  --rose: #d6456b;
+  --gray: #8490b5;
+
+  margin: 2.5rem 0;
+  padding: 1rem;
+  border: 1px solid var(--gray-800);
+  border-radius: var(--radius-md);
+  background: var(--gray-999);
+  font-family: var(--font-body);
+}
+
+:global(.theme-dark) .figure {
+  --blue: #7aa2ff;
+  --teal: #3cc9b3;
+  --purple: #c561f6;
+  --amber: #f5b83d;
+  --rose: #f0708f;
+  --gray: #6474a2;
+}
+
+.title {
+  font-family: var(--font-brand);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--gray-0);
+}
+
+.chart {
+  position: relative;
+  margin-top: 0.75rem;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* One class per color, for the nodes (fill) and the links' gradients (stops) */
+.blue { fill: var(--blue); stop-color: var(--blue); }
+.teal { fill: var(--teal); stop-color: var(--teal); }
+.purple { fill: var(--purple); stop-color: var(--purple); }
+.amber { fill: var(--amber); stop-color: var(--amber); }
+.rose { fill: var(--rose); stop-color: var(--rose); }
+.gray { fill: var(--gray); stop-color: var(--gray); }
+
+.link {
+  stroke-opacity: 0.32;
+  transition: stroke-opacity 0.15s ease;
+}
+
+.dimmed {
+  stroke-opacity: 0.1;
+}
+
+/* The outline keeps labels readable where they cross a link */
+.label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  fill: var(--gray-0);
+  stroke: var(--gray-999);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.count {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  fill: var(--gray-200);
+  color: var(--gray-300);
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: 16rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--gray-700);
+  border-radius: var(--radius-sm);
+  background: var(--gray-900);
+  box-shadow: var(--shadow-md);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--gray-200);
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 0.75rem));
+}
+
+.tooltip strong {
+  color: var(--gray-0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .label,
+  .count {
+    fill: CanvasText;
+    stroke: Canvas;
+  }
+}
