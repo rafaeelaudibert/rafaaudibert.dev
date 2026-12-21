@@ -21,16 +21,17 @@
     "blog-covers": "bun scripts/generate-blog-covers.ts",
     "icons": "bun scripts/generate-icons.ts",
     "check-descriptions": "bun scripts/describe-travel-images.ts --check",
-    "check": "bun run check-metadata && bun run check-descriptions"
+    "check": "bun run check-metadata && bun run check-descriptions",
+    "typecheck": "astro check && tsc --noEmit -p worker"
   },
   "engines": {
-    "node": "v24.12.0"
+    "node": ">=22.23.4"
   },
   "dependencies": {
-    "@astrojs/markdown-remark": "7.3.1",
-    "@astrojs/mdx": "8.0.2",
-    "@astrojs/react": "7.0.0",
-    "@astrojs/sitemap": "3.7.4",
+    "@astrojs/markdown-remark": "7.4.0",
+    "@astrojs/mdx": "8.2.0",
+    "@astrojs/react": "7.1.10",
+    "@astrojs/sitemap": "3.7.8",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@modelcontextprotocol/server": "^2.6.0",
@@ -40,8 +41,8 @@
     "@rollup/plugin-dsv": "^3.0.5",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
-    "astro": "7.3.4",
-    "astro-expressive-code": "^0.44.2",
+    "astro": "7.5.2",
+    "astro-expressive-code": "^0.44.4",
     "cobe": "^2.0.1",
     "country-flag-emoji-polyfill": "^0.1.10",
     "d3": "^7.9.0",
@@ -53,16 +54,18 @@
     "rehype-katex": "^7.0.1",
     "remark-math": "^6.0.0",
     "satori": "^0.26.0",
-    "sharp": "^0.34.5",
-    "zod": "^4.6.5"
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@fontsource/ibm-plex-mono": "^5.3.0",
-    "@fontsource/literata": "^5.3.0",
-    "@fontsource/rubik": "^5.3.0",
+    "@astrojs/check": "^0.9.12",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/literata": "^5.3.1",
+    "@fontsource/rubik": "^5.3.1",
     "@types/d3": "^7.4.3",
     "@types/d3-sankey": "^0.12.5",
-    "node-addon-api": "^8.7.0",
-    "wrangler": "^4.135.0"
+    "node-addon-api": "^8.9.2",
+    "typescript": "^6.0.0",
+    "wrangler": "^4.176.2"
   }
 }

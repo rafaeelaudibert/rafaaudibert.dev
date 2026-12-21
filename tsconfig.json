@@ -4,8 +4,13 @@
     ".astro/types.d.ts",
     "**/*"
   ],
+  // The Worker has its own project (worker/tsconfig.json). Its generated
+  // runtime types redeclare browser globals such as Element and Response, so
+  // the two can't be checked together.
   "exclude": [
-    "dist"
+    "dist",
+    "worker",
+    "worker-configuration.d.ts"
   ],
   "compilerOptions": {
     "jsx": "react-jsx",
