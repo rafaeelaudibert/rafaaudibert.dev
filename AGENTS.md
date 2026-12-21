@@ -11,6 +11,12 @@ This is a personal portfolio website built with [Astro](https://astro.build/). I
 - **CSS custom properties** for theming (light/dark mode)
 - **Custom web components** for interactive elements
 
+## Checks
+
+- `bun run build` builds the site into `dist/`; `bunx wrangler dev` then serves it together with the Worker.
+- `bun run typecheck` checks the site with `astro check` and the Worker with `tsc`. They are separate TypeScript projects (`tsconfig.json` and `worker/tsconfig.json`) because the Worker's runtime types redeclare browser globals.
+- `bun run check` validates the travel photos' metadata and captions, and also runs before each commit.
+
 ## Accessibility Requirements
 
 All changes must maintain or improve keyboard accessibility. Follow these practices:

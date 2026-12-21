@@ -16,9 +16,18 @@ export const getBackgroundContent = () => [
   "I build end to end: data models and APIs in <b>Rails</b>, <b>Django</b> and <b>Phoenix</b>, interfaces in <b>TypeScript + React</b>, and the infrastructure underneath on AWS and Cloudflare.",
 ]
 
-// `print: false` keeps an entry on the web page but off the printed resume,
-// which has to fit two pages.
-export const PAST_EXPERIENCES = [
+interface Experience {
+  company: string
+  href: string
+  role: string
+  startDate: string
+  endDate: string
+  bulletPoints: string[]
+  /** `false` keeps the entry on the web page but off the printed resume, which has to fit two pages. */
+  print?: boolean
+}
+
+export const PAST_EXPERIENCES: Experience[] = [
   {
     company: "PostHog",
     href: "https://posthog.com",

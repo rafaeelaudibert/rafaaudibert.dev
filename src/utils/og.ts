@@ -78,7 +78,7 @@ export function loadOGAssets(): Promise<OGAssets> {
   return assetsPromise
 }
 
-export async function renderOG(element: JSX.Element): Promise<Buffer> {
+export async function renderOG(element: JSX.Element): Promise<Buffer<ArrayBuffer>> {
   const svg = await satori(element as any, {
     width: OG_WIDTH,
     height: OG_HEIGHT,

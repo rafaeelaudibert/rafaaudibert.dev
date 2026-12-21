@@ -22,8 +22,8 @@ import { COMPANY_LOGOS, COMPANY_LOGOS_DARK } from "../data/companyLogos"
 import { site, SOCIAL_LINKS } from "../data/site"
 
 const EMAIL = "me@rafaaudibert.dev"
-const profiles = SOCIAL_LINKS.filter(({ label }) => label === "GitHub" || label === "LinkedIn")
 const iconFor = { GitHub: "github-logo", LinkedIn: "linkedin-logo" } as const
+const profiles = SOCIAL_LINKS.filter((link) => link.label === "GitHub" || link.label === "LinkedIn")
 
 // The data's HTML strings can't use Link.astro, so give their external links
 // the same new-tab behaviour and screen-reader text here.
@@ -182,14 +182,6 @@ const withExternalLinks = (html: string) =>
   window.addEventListener("beforeprint", () => {
     window.posthog?.capture("resume printed")
   })
-
-  // Safari does not fire beforeprint, so fall back to the print media query.
-  if (!("onbeforeprint" in window) && window.matchMedia) {
-    const printQuery = window.matchMedia("print")
-    printQuery.addEventListener("change", (e) => {
-      if (e.matches) window.posthog?.capture("resume printed")
-    })
-  }
 </script>
 
 <style>
