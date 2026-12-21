@@ -130,7 +130,6 @@
     constructor() {
       this.initKonamiCode()
       this.initSecretTyping()
-      this.initHeroClicks()
       this.initConsoleMessage()
     }
 
@@ -182,7 +181,7 @@
     }
 
     // Click hero image multiple times
-    private initHeroClicks() {
+    initHeroClicks() {
       const heroImg = document.querySelector(".hero img")
       if (heroImg) {
         const handleInteraction = () => {
@@ -367,13 +366,9 @@
     }
   }
 
-  // Initialize easter eggs when DOM is ready
-  document.addEventListener("DOMContentLoaded", () => {
-    new EasterEggs()
-  })
-
-  // Also initialize on Astro page transitions
-  document.addEventListener("astro:page-load", () => {
-    new EasterEggs()
-  })
+  // One instance for the whole visit: its key listeners sit on the document,
+  // which outlives client-side navigations. Only the hero image is new on each
+  // page load.
+  const easterEggs = new EasterEggs()
+  document.addEventListener("astro:page-load", () => easterEggs.initHeroClicks())
 </script>

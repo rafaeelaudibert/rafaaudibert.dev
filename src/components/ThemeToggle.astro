@@ -70,33 +70,32 @@ import Icon from "./Icon.astro"
 </style>
 
 <script>
+  const root = document.documentElement
+  const isDark = () => root.classList.contains("theme-dark")
+
   class ThemeToggle extends HTMLElement {
-    constructor() {
-      super()
+    observer?: MutationObserver
 
+    connectedCallback() {
       const button = this.querySelector("button")!
+      const sync = () => button.setAttribute("aria-pressed", String(isDark()))
 
-      /** Set the theme to dark/light mode. */
-      const setTheme = (dark: boolean) => {
-        document.documentElement.classList[dark ? "add" : "remove"](
-          "theme-dark"
-        )
-        button.setAttribute("aria-pressed", String(dark))
-      }
-
-      // Toggle the theme when a user clicks the button.
+      // Only a click is a preference worth saving. The class also changes when
+      // the system setting does, and saving that would stop following it.
       button.addEventListener("click", () => {
-        const dark = !this.isDark()
-        setTheme(dark)
-        window.posthog?.capture("theme toggled", { theme: dark ? "dark" : "light" })
+        const theme = isDark() ? "light" : "dark"
+        root.classList.toggle("theme-dark", theme === "dark")
+        localStorage.setItem("theme", theme)
+        window.posthog?.capture("theme toggled", { theme })
       })
 
-      // Initialize button state to reflect current theme.
-      setTheme(this.isDark())
+      this.observer = new MutationObserver(sync)
+      this.observer.observe(root, { attributes: true, attributeFilter: ["class"] })
+      sync()
     }
 
-    isDark() {
-      return document.documentElement.classList.contains("theme-dark")
+    disconnectedCallback() {
+      this.observer?.disconnect()
     }
   }
 

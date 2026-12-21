@@ -86,7 +86,7 @@ const showContents = sections.length >= 3
             class="cover"
             src={images[pathFor(entry.data.img)]()}
             alt={entry.data.img_alt || ""}
-            loading="eager"
+            priority
             transition:name={`post-${entry.id}-cover`}
           />
         )
@@ -165,6 +165,7 @@ const showContents = sections.length >= 3
       })
     }
 
+    const leaving = new AbortController()
     let frame = 0
     window.addEventListener(
       "scroll",
@@ -172,11 +173,23 @@ const showContents = sections.length >= 3
         cancelAnimationFrame(frame)
         frame = requestAnimationFrame(update)
       },
-      { passive: true }
+      { passive: true, signal: leaving.signal }
     )
     // Charts hydrate after load and change the page height, so re-measure
-    new ResizeObserver(measure).observe(prose)
+    const resize = new ResizeObserver(measure)
+    resize.observe(prose)
     measure()
+
+    // The window outlives this page, so let go of it on the way out
+    document.addEventListener(
+      "astro:before-swap",
+      () => {
+        leaving.abort()
+        resize.disconnect()
+        cancelAnimationFrame(frame)
+      },
+      { once: true }
+    )
   }
 
   // Runs on the first load and again after each client-side navigation

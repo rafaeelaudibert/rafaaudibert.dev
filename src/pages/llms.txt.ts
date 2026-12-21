@@ -46,19 +46,19 @@ ${LANGUAGES.map((language) => `${language.language}: (${language.level})`).join(
 )}
 
 ## Website content
-- [Blog](${siteUrl.origin}/blog): My blog posts
+- [Blog](${siteUrl.origin}/blog/): My blog posts
 ${blogposts
   .map(
     (post) =>
-      `  - [${post.data.title}](${siteUrl.origin}/blog/${post.id}): ${post.data.title}`
+      `  - [${post.data.title}](${siteUrl.origin}/blog/${post.id}/): ${post.data.description.trim()}`
   )
-  .join("\n")}	
+  .join("\n")}
 - [Resume](${
     siteUrl.origin
-  }/resume): A little bit about me, my background, my past experiences, and my skills
+  }/resume/): A little bit about me, my background, my past experiences, and my skills
 - [Changelog](${
     siteUrl.origin
-  }/changelog): All the cools things that happened in my life
+  }/changelog/): All the cools things that happened in my life
 - [MCP server](${
     siteUrl.origin
   }/mcp): Connect an AI assistant to this site over the Model Context Protocol (Streamable HTTP, no auth), to ask about me or send me a message

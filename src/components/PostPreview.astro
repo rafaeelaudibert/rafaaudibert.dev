@@ -30,7 +30,7 @@ if (!images[pathFor(data.img)])
     view-transition router. The whole label is named, not just the title:
     a named element is lifted onto its own layer, and a title lifted out of
     its box would leave the white box to fade in underneath it. */}
-<a class="card" href={`/blog/${id}`}>
+<a class="card" href={`/blog/${id}/`}>
   {
     morph ? (
       <span class="label" transition:name={`post-${id}-title`}>

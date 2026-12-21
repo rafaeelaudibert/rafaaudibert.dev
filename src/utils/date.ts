@@ -3,6 +3,8 @@ const convertToHumanReadableDate = (date: Date) => {
         year: "numeric",
         month: "long",
         day: "numeric",
+        // The same date wherever the site is built
+        timeZone: "UTC",
     })
 }
 

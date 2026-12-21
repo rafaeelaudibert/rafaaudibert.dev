@@ -71,7 +71,7 @@ class ShortcutsRegistry {
     }
 
     // Check if we should trigger a shortcut
-    if (!this.isAltPressed) return
+    if (!this.isAltPressed || e.ctrlKey || e.metaKey) return
 
     // Don't trigger if user is typing in an input
     const target = e.target as HTMLElement
@@ -83,7 +83,7 @@ class ShortcutsRegistry {
       return
     }
 
-    const key = e.key.toLowerCase()
+    const key = pressedLetter(e)
     const shortcut = this.findShortcutByKey(key)
 
     if (shortcut) {
@@ -199,6 +199,16 @@ class ShortcutsRegistry {
   getAltPressed(): boolean {
     return this.isAltPressed
   }
+}
+
+/**
+ * The letter behind a key press. On a Mac, Option turns letters into symbols
+ * (Option+B is "∫"), so when `key` isn't a plain character, read the physical
+ * key instead. `key` goes first because `code` ignores the keyboard layout.
+ */
+function pressedLetter(e: KeyboardEvent): string {
+  if (/^[a-z0-9]$/i.test(e.key)) return e.key.toLowerCase()
+  return e.code.replace(/^(Key|Digit)/, "").toLowerCase()
 }
 
 // Singleton instance

@@ -98,7 +98,7 @@ const entryId = Astro.props.entryId ?? resolvedEntryId
 
   /* The month someone linked to */
   .entry:target .month {
-    color: var(--accent-regular);
+    color: var(--link-color);
   }
 
   .month-row {
@@ -137,11 +137,11 @@ const entryId = Astro.props.entryId ?? resolvedEntryId
     }
 
     &:hover {
-      color: var(--accent-regular);
+      color: var(--link-color);
     }
 
     &.copied {
-      color: var(--accent-regular);
+      color: var(--link-color);
 
       .icon-link {
         display: none;
