@@ -165,6 +165,10 @@ Every page includes Astro's `ClientRouter` (in `MainHead.astro`), so links swap 
 - The router replaces `<html>`'s attributes; the theme class is carried over in `MainHead.astro`'s `astro:before-swap` handler. Do not move that to `astro:after-swap`: the new page would be painted light first. Only a click on the toggle saves a theme; until then the site follows the system setting.
 - `Nav.astro` decides in `astro:after-preparation` whether the highlight should slide (active item changed and the old highlight is on screen) and otherwise strips the name from both snapshots. Back navigation to a scrolled page is the case that needs this.
 
+## Travel globe
+
+`TravelGlobe.tsx` draws with cobe, as a globe or as a flat map (`flatten`). Update the running globe with `globe.update()`, including for theme changes: creating it again restarts the flights. Plain wheel and vertical swipes belong to the page; zooming takes Ctrl/⌘ or a pinch.
+
 ## Component Patterns
 
 ### Creating New Components

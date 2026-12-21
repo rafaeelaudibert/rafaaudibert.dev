@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import createGlobe, { type Arc } from "cobe"
+import createGlobe, { type Arc, type COBEOptions } from "cobe"
 import type { AirportCode, CountryCode } from "../data/travel"
 import { capture } from "../utils/analytics"
 import { joinerWithAnd } from "../utils/string"
@@ -36,6 +36,42 @@ const INITIAL_PHI = -0.9 // mid-Atlantic between Americas and Europe
 const INITIAL_THETA = 0.2
 const ARC_GROW_SPEED = 1 / 40 // progress per frame (0→1), 40 frames ≈ 670ms per arc
 const ARC_PAUSE_FRAMES = 30 // ~0.5s pause between arcs
+const FLATTEN_SPEED = 1 / 50 // progress per frame between globe and map, ~0.8s
+
+type View = "globe" | "map"
+const VIEWS: [View, string][] = [
+  ["globe", "Globe"],
+  ["map", "Map"],
+]
+
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2)
+
+/**
+ * How much to enlarge the flat map so it fills the card. At scale 1, cobe draws
+ * the world this wide and half as tall. Phones stop short of filling the
+ * height, or San Francisco and Rome wouldn't fit side by side.
+ */
+const mapCoverScale = (width: number) => {
+  const mapWidth = Math.min(width * 1.4, GLOBE_HEIGHT * 1.6)
+  return Math.min(1.7, Math.max(width / mapWidth, GLOBE_HEIGHT / (mapWidth / 2)))
+}
+/** Turns the map a little west, to center it between those two. */
+const MAP_PHI_SHIFT = 0.27
+
+const themeOptions = () => {
+  const isDark = document.documentElement.classList.contains("theme-dark")
+  return {
+    dark: isDark ? 1 : 0,
+    // Brighter in the dark, or the purple gets lost against the black
+    arcColor: isDark ? [0.77, 0.38, 0.96] : [0.46, 0.07, 0.65],
+    baseColor: isDark ? [0.3, 0.3, 0.3] : [1, 1, 1],
+    glowColor: isDark ? [0.15, 0.15, 0.15] : [1, 1, 1],
+  } satisfies Partial<COBEOptions>
+}
+
+/** The map has no shading to soften its dots, so they are drawn fainter there. */
+const mapBrightness = (dark: number, flatness: number) =>
+  dark ? 6 - 3.8 * flatness : 1.5 - 0.8 * flatness
 
 function anchorCss(id: string, extra: string[] = []): string {
   return [
@@ -64,7 +100,8 @@ export default function TravelGlobe({
   const phiRef = useRef(INITIAL_PHI)
   const scaleRef = useRef(1)
   const widthRef = useRef(0)
-  const [isDark, setIsDark] = useState(false)
+  const [view, setView] = useState<View>("globe")
+  const viewRef = useRef<View>("globe")
   const [hoveredMarker, setHoveredMarker] = useState<MarkerInfo | null>(null)
   const [completedFlights, setCompletedFlights] = useState<
     Array<{ from: AirportCode; to: AirportCode }>
@@ -90,19 +127,6 @@ export default function TravelGlobe({
     [],
   )
 
-  // Theme detection
-  useEffect(() => {
-    const check = () =>
-      setIsDark(document.documentElement.classList.contains("theme-dark"))
-    check()
-    const obs = new MutationObserver(check)
-    obs.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    })
-    return () => obs.disconnect()
-  }, [])
-
   // Globe + animation loop + arc reveal + labels (unified effect)
   useEffect(() => {
     const canvas = canvasRef.current
@@ -115,7 +139,11 @@ export default function TravelGlobe({
     }
     window.addEventListener("resize", onResize)
 
+    // Plain scrolling belongs to the page: the globe is as tall as many
+    // screens, so taking it over would trap readers on their way down.
+    // Trackpad pinches arrive as wheel events with ctrlKey set.
     const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
       scaleRef.current = Math.max(
         0.8,
@@ -129,29 +157,37 @@ export default function TravelGlobe({
       "(prefers-reduced-motion: reduce)"
     ).matches
 
+    let theme = themeOptions()
     const globe = createGlobe(canvas, {
       devicePixelRatio: 2,
       width: widthRef.current,
       height: GLOBE_HEIGHT,
       phi: phiRef.current,
       theta: INITIAL_THETA,
-      dark: isDark ? 1 : 0,
+      ...theme,
+      mapBrightness: mapBrightness(theme.dark, 0),
       diffuse: 1.2,
       mapSamples: 16000,
-      mapBrightness: isDark ? 6 : 1.5,
-      baseColor: isDark ? [0.3, 0.3, 0.3] : [1, 1, 1],
       markerColor: [0.29, 0.68, 0.5],
-      glowColor: isDark ? [0.15, 0.15, 0.15] : [1, 1, 1],
       markers: markers.map(({ location, size, id }) => ({
         location,
         size,
         id,
       })),
       arcs: [],
-      arcColor: [0.46, 0.07, 0.65],
       arcWidth: 0.4,
       arcHeight: 0.3,
       opacity: prefersReducedMotion ? 1 : 0,
+    })
+
+    // Repaint in place when the theme changes, so the flights drawn so far stay
+    const themeObserver = new MutationObserver(() => {
+      theme = themeOptions()
+      globe.update(theme)
+    })
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
     })
 
     // Labels + photo popups (require CSS anchor positioning)
@@ -287,9 +323,10 @@ export default function TravelGlobe({
 
     // Main animation loop
     let fadeIn = prefersReducedMotion ? 1 : 0
-    let running = true
+    let flatten = viewRef.current === "map" ? 1 : 0
+    let frame = 0
     const animate = () => {
-      if (!running) return
+      frame = requestAnimationFrame(animate)
       if (fadeIn < 1) fadeIn = Math.min(1, fadeIn + 0.02)
 
       const theta = Math.max(
@@ -297,15 +334,24 @@ export default function TravelGlobe({
         Math.min(1.2, INITIAL_THETA + movementY.current / 200)
       )
 
+      const flattenTarget = viewRef.current === "map" ? 1 : 0
+      if (prefersReducedMotion) flatten = flattenTarget
+      else if (flatten < flattenTarget) flatten = Math.min(1, flatten + FLATTEN_SPEED)
+      else if (flatten > flattenTarget) flatten = Math.max(0, flatten - FLATTEN_SPEED)
+
+      const flatness = easeInOut(flatten)
+
       // Grow arcs one at a time with pause between
       const updatePayload: Record<string, unknown> = {
-        phi: phiRef.current + movementX.current / 200,
+        phi: phiRef.current + movementX.current / 200 + MAP_PHI_SHIFT * flatness,
         theta,
-        scale: scaleRef.current,
+        scale: scaleRef.current * (1 + (mapCoverScale(widthRef.current) - 1) * flatness),
         markerElevation: 0.02 / scaleRef.current,
         width: widthRef.current,
         height: GLOBE_HEIGHT,
         opacity: fadeIn,
+        flatten: flatness,
+        mapBrightness: mapBrightness(theme.dark, flatness),
       }
 
       if (showAllFlightsRef.current && currentArcIndex < arcs.length) {
@@ -366,12 +412,19 @@ export default function TravelGlobe({
       }
 
       globe.update(updatePayload)
-      requestAnimationFrame(animate)
     }
-    requestAnimationFrame(animate)
+
+    // Only draw while some of it is on screen
+    const visibility = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(frame)
+      if (entry.isIntersecting) frame = requestAnimationFrame(animate)
+    })
+    visibility.observe(canvas)
 
     return () => {
-      running = false
+      visibility.disconnect()
+      cancelAnimationFrame(frame)
+      themeObserver.disconnect()
       timers.forEach((t) => clearTimeout(t))
       popupOuters.forEach((el) => el.remove())
       labelEls.forEach((el) => el.remove())
@@ -384,7 +437,7 @@ export default function TravelGlobe({
       canvas.removeEventListener("wheel", onWheel)
       window.removeEventListener("resize", onResize)
     }
-  }, [isDark, markers, arcs, imagesByCountry])
+  }, [markers, arcs, imagesByCountry, reportInteraction])
 
   return (
     <section className={styles.section} aria-label="Interactive travel globe">
@@ -393,7 +446,10 @@ export default function TravelGlobe({
           <canvas
             ref={canvasRef}
             className={styles.canvas}
-            style={{ touchAction: "none" }}
+            role="img"
+            aria-label={`${view === "map" ? "Flat map" : "Globe"} with the ${markers.length} airports I have flown through and the ${arcs.length} flights between them`}
+            // Swiping sideways spins it, swiping up or down scrolls the page
+            style={{ touchAction: "pan-y" }}
             onPointerDown={(e) => {
               pointerInteracting.current = e.clientX - movementX.current
               pointerInteractingY.current = e.clientY - movementY.current
@@ -435,20 +491,38 @@ export default function TravelGlobe({
               </div>
             </div>
           )}
-          {!allFlightsRevealed && arcs.length > 0 && (
-            <button
-              type="button"
-              className={styles.showAllFlightsButton}
-              aria-label="Show all flights at once"
-              onClick={() => {
-                showAllFlightsRef.current = true
-                setAllFlightsRevealed(true)
-                capture("flights viewed all", { flight_count: arcs.length })
-              }}
-            >
-              Show all flights
-            </button>
-          )}
+          <div className={styles.controls}>
+            <div role="group" aria-label="View" className={styles.views}>
+              {VIEWS.map(([option, label]) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={option === view}
+                  onClick={() => {
+                    if (option === view) return
+                    viewRef.current = option
+                    setView(option)
+                    capture("world view switched", { view: option })
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {!allFlightsRevealed && arcs.length > 0 && (
+              <button
+                type="button"
+                className={styles.showAllFlightsButton}
+                onClick={() => {
+                  showAllFlightsRef.current = true
+                  setAllFlightsRevealed(true)
+                  capture("flights viewed all", { flight_count: arcs.length })
+                }}
+              >
+                Show all flights
+              </button>
+            )}
+          </div>
           {completedFlights.length > 0 && (
             <div className={styles.flightTicker}>
               {completedFlights.map((f, i) => (
