@@ -1,3 +1,4 @@
+import { navigate } from "astro:transitions/client"
 import { useEffect, useMemo, useState, useCallback } from "react"
 import { ShortcutsProvider, useShortcutsRegistration } from "./ShortcutsContext"
 import { shortcutsRegistry, type Shortcut } from "../../utils/shortcuts"
@@ -33,7 +34,7 @@ function ShortcutsManagerInner({
           if (nav.external) {
             window.open(nav.href, "_blank", "noopener,noreferrer")
           } else {
-            window.location.href = nav.href
+            void navigate(nav.href)
           }
         },
       })),

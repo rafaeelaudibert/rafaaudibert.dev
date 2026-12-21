@@ -106,7 +106,7 @@ const arcs = FLIGHTS.map((f) => ({
             alt="An aeroplane wing over a sea of clouds, with the ocean far below"
             widths={[480, 800, 1200]}
             sizes="(min-width: 50em) 40vw, 100vw"
-            loading="eager"
+            priority
           />
         </SplitHeader>
 
@@ -149,7 +149,7 @@ const arcs = FLIGHTS.map((f) => ({
             <p>Want one for your trips? I made an app that plays your year back on a globe.</p>
           </div>
           <div class="promo-links">
-            <Link href="/blog/building-year-of-travel-with-claude" external={false} data-promo="post">How I built it</Link>
+            <Link href="/blog/building-year-of-travel-with-claude/" external={false} data-promo="post">How I built it</Link>
             <Link class="promo-cta" href="https://yearoftravel.com" utm="globe-band" data-promo="app">Make yours</Link>
           </div>
         </aside>
@@ -316,7 +316,7 @@ const arcs = FLIGHTS.map((f) => ({
     font-variant-numeric: tabular-nums;
     line-height: 1;
     letter-spacing: -0.02em;
-    color: var(--accent-regular);
+    color: var(--link-color);
   }
 
   /* Year of Travel, my app, as a band along the foot of the globe's card. In the app's own navy

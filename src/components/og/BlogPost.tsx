@@ -24,7 +24,7 @@ export default function BlogPost({ post, assets }: Props) {
       <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, justifyContent: "flex-end", gap: 28 }}>
         <div
           style={{
-            display: "flex",
+            display: "block",
             fontFamily: og.font.brand,
             fontWeight: 600,
             fontSize: titleSize(title),
@@ -39,7 +39,8 @@ export default function BlogPost({ post, assets }: Props) {
         {description && (
           <div
             style={{
-              display: "flex",
+              // lineClamp needs a block, not a flex container
+              display: "block",
               fontFamily: og.font.reading,
               fontSize: 28,
               lineHeight: 1.45,

@@ -49,7 +49,7 @@ const FACTS = [
           src={portrait}
           widths={[480, 800, 1200]}
           sizes="(min-width: 50em) 40vw, 100vw"
-          loading="eager"
+          priority
           tabindex="0"
           role="button"
           title="Click 5 times for a surprise"
@@ -398,7 +398,7 @@ const FACTS = [
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     line-height: 1;
-    color: var(--accent-regular);
+    color: var(--link-color);
   }
 
   @media (min-width: 50em) {

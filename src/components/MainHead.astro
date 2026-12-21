@@ -110,9 +110,7 @@ const resolvedOgImage = ogImage ?? new URL("/og.png", Astro.site).href
 
   // The view-transition router replaces <html>'s attributes with the new
   // page's, which never carry the class. Copy it onto the incoming document
-  // before the swap, so the class survives and the observer below sees no
-  // change (an after-swap fix would run too late: the observer would already
-  // have persisted "light").
+  // before the swap, so the new page is never painted in the wrong theme.
   document.addEventListener("astro:before-swap", (event) => {
     const dark = document.documentElement.classList.contains("theme-dark")
     event.newDocument.documentElement.classList[dark ? "add" : "remove"](
@@ -120,18 +118,16 @@ const resolvedOgImage = ogImage ?? new URL("/og.png", Astro.site).href
     )
   })
 
-  // Only run this on the client side
-  if (typeof localStorage !== "undefined") {
-    // Watch the document element and persist user preference when it changes.
-    const observer = new MutationObserver(() => {
-      const isDark = document.documentElement.classList.contains("theme-dark")
-      localStorage.setItem("theme", isDark ? "dark" : "light")
+  // Until the visitor picks a theme with the toggle (ThemeToggle.astro saves
+  // that choice), keep following the system setting while the page is open.
+  window
+    .matchMedia("(prefers-color-scheme: dark)")
+    .addEventListener("change", () => {
+      document.documentElement.classList.toggle(
+        "theme-dark",
+        getThemePreference() === "dark",
+      )
     })
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    })
-  }
 </script>
 
 <PostHog />
