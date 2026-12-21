@@ -1,324 +1,261 @@
-import React, { useEffect, useRef, useState } from "react"
-import * as d3 from "d3"
-import { sankey, sankeyLinkHorizontal } from "d3-sankey"
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from "react"
+import {
+  sankey,
+  sankeyLinkHorizontal,
+  type SankeyLink,
+  type SankeyNode,
+} from "d3-sankey"
+import styles from "./JobSearchSankey.module.css"
 
-// Sankey chart data format: [From, To, Count]
-// Update these numbers with your actual job search data
-const SANKEY_FLOWS: [string, string, number][] = [
-  // Applications flow
-  ["Applied", "Rejected (No Interview)", 34],
-  ["Applied", "Ghosted", 73],
-  ["Applied", "Recruiter Interview", 30],
+interface Stage {
+  name: string
+  /** Used instead of the name where the chart is too narrow for it */
+  short?: string
+  description: string
+  /** A color from the stylesheet, which has one value per theme */
+  color: "blue" | "teal" | "purple" | "amber" | "rose" | "gray"
+}
 
-  // Recruiter Interview outcomes
-  ["Recruiter Interview", "Withdrawn", 11],
-  ["Recruiter Interview", "Ghosted", 6],
-  ["Recruiter Interview", "Technical Interviews", 13],
+// Order matters: stages in the same column are drawn top to bottom as listed.
+// Amber is where I said no, rose is where they did.
+const STAGES = {
+  applied: { name: "Applied", description: "Applications submitted", color: "blue" },
+  rejectedEarly: {
+    name: "Rejected (no interview)",
+    short: "Rejected",
+    description: "Rejected without an interview",
+    color: "rose",
+  },
+  ghosted: { name: "Ghosted", description: "No response after applying or interviewing", color: "gray" },
+  recruiter: {
+    name: "Recruiter interview",
+    short: "Recruiter",
+    description: "Got to speak with someone, usually a recruiter",
+    color: "teal",
+  },
+  withdrawn: { name: "Withdrawn", description: "I withdrew (compensation, values, etc.)", color: "amber" },
+  technical: {
+    name: "Technical interviews",
+    short: "Technical",
+    description: "Advanced to more technical rounds",
+    color: "purple",
+  },
+  rejectedLate: {
+    name: "Rejected (after interview)",
+    short: "Rejected",
+    description: "Rejected after at least one interview",
+    color: "rose",
+  },
+  offer: { name: "Offer", description: "Received a job offer!", color: "teal" },
+  declined: { name: "Declined", description: "I declined the offer", color: "amber" },
+  accepted: { name: "Accepted 🦔", description: "Accepted, hello PostHog!", color: "teal" },
+} satisfies Record<string, Stage>
 
-  // Technical Interviews outcomes
-  ["Technical Interviews", "Rejected (After Interview)", 4],
-  ["Technical Interviews", "Withdrawn", 3],
-  ["Technical Interviews", "Offer", 6],
+type StageId = keyof typeof STAGES
 
-  // Offer outcomes
-  ["Offer", "Declined", 5],
-  ["Offer", "Accepted 🦔", 1],
+const FLOWS: [from: StageId, to: StageId, count: number][] = [
+  ["applied", "rejectedEarly", 34],
+  ["applied", "ghosted", 73],
+  ["applied", "recruiter", 30],
+  ["recruiter", "withdrawn", 11],
+  ["recruiter", "ghosted", 6],
+  ["recruiter", "technical", 13],
+  ["technical", "rejectedLate", 4],
+  ["technical", "withdrawn", 3],
+  ["technical", "offer", 6],
+  ["offer", "declined", 5],
+  ["offer", "accepted", 1],
 ]
 
-// Node info with colors and descriptions
-const NODE_INFO: Record<string, { description: string; color: string }> = {
-  Applied: { description: "Total applications submitted", color: "#3b82f6" },
-  Ghosted: {
-    description: "No response after applying or interviewing",
-    color: "#6b7280",
-  },
-  "Rejected (No Interview)": {
-    description: "Rejected without an interview",
-    color: "#ef4444",
-  },
-  "Recruiter Interview": {
-    description: "Got to speak with someone, usually a recruiter",
-    color: "#22c55e",
-  },
-  Withdrawn: {
-    description: "I withdrew (compensation, values, etc.)",
-    color: "#f59e0b",
-  },
-  "Rejected (After Interview)": {
-    description: "Rejected after at least one interview",
-    color: "#ef4444",
-  },
-  "Technical Interviews": {
-    description: "Advanced to more technical rounds",
-    color: "#8b5cf6",
-  },
-  Offer: { description: "Received a job offer!", color: "#10b981" },
-  Declined: { description: "I declined the offer", color: "#f97316" },
-  "Accepted 🦔": { description: "Accepted - hello PostHog!", color: "#059669" },
-}
+type Node = SankeyNode<{ id: StageId }, object>
+type Link = SankeyLink<{ id: StageId }, object>
 
-// Calculate totals for each node
-const calculateNodeTotals = (flows: [string, string, number][]) => {
-  const outgoing: Record<string, number> = {}
-  const incoming: Record<string, number> = {}
+const HEIGHT = 460
+/** The article column on a desktop, which is what the build renders. */
+const DEFAULT_WIDTH = 640
+const NARROW = 520
 
-  for (const [from, to, count] of flows) {
-    outgoing[from] = (outgoing[from] || 0) + count
-    incoming[to] = (incoming[to] || 0) + count
-  }
+const stage = (id: StageId): Stage => STAGES[id]
+// After the layout runs, a link's ends are the node objects themselves
+const ends = (link: Link) => ({ source: link.source as Node, target: link.target as Node })
 
-  const totals: Record<string, number> = {}
-  const allNodes = new Set([...Object.keys(outgoing), ...Object.keys(incoming)])
-
-  for (const node of allNodes) {
-    totals[node] = outgoing[node] || incoming[node] || 0
-  }
-
-  return totals
-}
-
-const nodeTotals = calculateNodeTotals(SANKEY_FLOWS)
-const totalApplied = nodeTotals["Applied"]
-
-// Build graph data for d3-sankey
-const buildGraphData = () => {
-  const nodeNames = new Set<string>()
-  SANKEY_FLOWS.forEach(([from, to]) => {
-    nodeNames.add(from)
-    nodeNames.add(to)
+const layout = (width: number) =>
+  sankey<{ id: StageId }, object>()
+    .nodeId((node) => node.id)
+    .nodeWidth(width < NARROW ? 10 : 14)
+    .nodePadding(22)
+    .nodeSort(null)
+    .extent([
+      [0, 8],
+      [width, HEIGHT - 12],
+    ])({
+    nodes: (Object.keys(STAGES) as StageId[]).map((id) => ({ id })),
+    links: FLOWS.map(([source, target, value]) => ({ source, target, value })),
   })
 
-  const nodes = Array.from(nodeNames).map((name) => ({
-    name,
-    color: NODE_INFO[name]?.color || "#6b7280",
-  }))
+const TOTAL = FLOWS.filter(([from]) => from === "applied").reduce((sum, [, , count]) => sum + count, 0)
+const percent = (count: number, of: number) => `${((count / of) * 100).toFixed(1)}%`
 
-  // Use string names for source/target to match nodeId
-  const links = SANKEY_FLOWS.map(([source, target, value]) => ({
-    source,
-    target,
-    value,
-  }))
-
-  return { nodes, links }
-}
-
-interface TooltipState {
-  visible: boolean
-  x: number
-  y: number
-  content: React.ReactNode
-}
+type Hovered = { x: number; y: number } & ({ node: Node } | { link: Link })
 
 export const JobSearchSankey = () => {
-  const svgRef = useRef<SVGSVGElement>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const [tooltip, setTooltip] = useState<TooltipState>({
-    visible: false,
-    x: 0,
-    y: 0,
-    content: null,
-  })
+  const chartRef = useRef<HTMLDivElement>(null)
+  const gradientId = useId()
+  const [width, setWidth] = useState(DEFAULT_WIDTH)
+  const [hovered, setHovered] = useState<Hovered | null>(null)
 
   useEffect(() => {
-    if (!svgRef.current || !containerRef.current) return
-
-    const width = containerRef.current.clientWidth
-    const height = 500
-    const margin = { top: 10, right: 10, bottom: 10, left: 10 }
-
-    const svg = d3
-      .select(svgRef.current)
-      .attr("width", width)
-      .attr("height", height)
-      .attr("viewBox", [0, 0, width, height])
-
-    // Clear previous content
-    svg.selectAll("*").remove()
-
-    const graphData = buildGraphData()
-
-    // Create sankey generator
-    const sankeyGenerator = sankey<
-      { name: string; color: string },
-      { source: string; target: string; value: number }
-    >()
-      .nodeId((d) => d.name)
-      .nodeWidth(20)
-      .nodePadding(20)
-      .nodeSort(null) // Preserve input order
-      .extent([
-        [margin.left, margin.top],
-        [width - margin.right, height - margin.bottom],
-      ])
-
-    const { nodes, links } = sankeyGenerator({
-      nodes: graphData.nodes.map((d) => ({ ...d })),
-      links: graphData.links.map((d) => ({ ...d })),
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width > 0) setWidth(Math.round(entry.contentRect.width))
     })
-
-    // Create gradient definitions for links
-    const defs = svg.append("defs")
-
-    links.forEach((link, i) => {
-      const gradient = defs
-        .append("linearGradient")
-        .attr("id", `gradient-${i}`)
-        .attr("gradientUnits", "userSpaceOnUse")
-        .attr("x1", (link.source as unknown as { x1: number }).x1)
-        .attr("x2", (link.target as unknown as { x0: number }).x0)
-
-      gradient
-        .append("stop")
-        .attr("offset", "0%")
-        .attr("stop-color", (link.source as unknown as { color: string }).color)
-        .attr("stop-opacity", 0.5)
-
-      gradient
-        .append("stop")
-        .attr("offset", "100%")
-        .attr("stop-color", (link.target as unknown as { color: string }).color)
-        .attr("stop-opacity", 0.5)
-    })
-
-    // Draw links
-    svg
-      .append("g")
-      .attr("fill", "none")
-      .selectAll("path")
-      .data(links)
-      .join("path")
-      .attr("d", sankeyLinkHorizontal())
-      .attr("stroke", (_, i) => `url(#gradient-${i})`)
-      .attr("stroke-width", (d) => Math.max(1, d.width || 0))
-      .style("cursor", "pointer")
-      .on("mouseenter", function (event, d) {
-        d3.select(this).attr("stroke-opacity", 0.8)
-        const sourceNode = d.source as unknown as { name: string }
-        const targetNode = d.target as unknown as { name: string }
-        const fromTotal = nodeTotals[sourceNode.name]
-        const percentage = ((d.value / fromTotal) * 100).toFixed(1)
-
-        const rect = containerRef.current!.getBoundingClientRect()
-        setTooltip({
-          visible: true,
-          x: event.clientX - rect.left,
-          y: event.clientY - rect.top - 10,
-          content: (
-            <>
-              <strong>{sourceNode.name}</strong> →{" "}
-              <strong>{targetNode.name}</strong>
-              <br />
-              <span style={{ color: "#6b7280" }}>
-                {d.value} applications ({percentage}%)
-              </span>
-            </>
-          ),
-        })
-      })
-      .on("mouseleave", function () {
-        d3.select(this).attr("stroke-opacity", 1)
-        setTooltip((prev) => ({ ...prev, visible: false }))
-      })
-
-    // Draw nodes
-    svg
-      .append("g")
-      .selectAll("rect")
-      .data(nodes)
-      .join("rect")
-      .attr("x", (d) => d.x0!)
-      .attr("y", (d) => d.y0!)
-      .attr("height", (d) => d.y1! - d.y0!)
-      .attr("width", (d) => d.x1! - d.x0!)
-      .attr("fill", (d) => d.color)
-      .attr("rx", 3)
-      .style("cursor", "pointer")
-      .on("mouseenter", function (event, d) {
-        const count = nodeTotals[d.name]
-        const percentage =
-          d.name === "Applied"
-            ? null
-            : ((count / totalApplied) * 100).toFixed(1)
-        const info = NODE_INFO[d.name]
-
-        const rect = containerRef.current!.getBoundingClientRect()
-        setTooltip({
-          visible: true,
-          x: event.clientX - rect.left,
-          y: event.clientY - rect.top - 10,
-          content: (
-            <>
-              <strong>
-                {d.name} ({count}
-                {percentage && `, ${percentage}%`})
-              </strong>
-              <br />
-              <span style={{ color: "#6b7280" }}>{info?.description}</span>
-            </>
-          ),
-        })
-      })
-      .on("mouseleave", function () {
-        setTooltip((prev) => ({ ...prev, visible: false }))
-      })
-
-    // Draw node labels - position based on whether node is in left or right half
-    svg
-      .append("g")
-      .style("font-family", "var(--font-body)")
-      .style("font-size", "12px")
-      .selectAll("text")
-      .data(nodes)
-      .join("text")
-      .attr("x", (d) => {
-        const isRightSide = d.x0! > width * 0.6
-        return isRightSide ? d.x0! - 6 : d.x1! + 6
-      })
-      .attr("y", (d) => (d.y1! + d.y0!) / 2)
-      .attr("dy", "0.35em")
-      .attr("text-anchor", (d) => (d.x0! > width * 0.6 ? "end" : "start"))
-      .attr("fill", "#374151")
-      .text((d) => d.name)
+    observer.observe(chartRef.current!)
+    return () => observer.disconnect()
   }, [])
 
+  const { nodes, links } = useMemo(() => layout(width), [width])
+  const isNarrow = width < NARROW
+
+  const pointAt = (event: PointerEvent) => {
+    const box = chartRef.current!.getBoundingClientRect()
+    // Keep the tooltip, centered on the pointer, inside the chart
+    const margin = Math.min(130, box.width / 2)
+    return {
+      x: Math.min(box.width - margin, Math.max(margin, event.clientX - box.left)),
+      y: event.clientY - box.top,
+    }
+  }
+
+  const isDimmed = (link: Link) => {
+    if (!hovered) return false
+    if ("link" in hovered) return hovered.link !== link
+    const { source, target } = ends(link)
+    return hovered.node !== source && hovered.node !== target
+  }
+
   return (
-    <div
-      ref={containerRef}
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        width: "100%",
-        alignItems: "center",
-        marginTop: 40,
-        marginBottom: 40,
-        position: "relative",
-      }}
-    >
-      {tooltip.visible && (
-        <div
-          style={{
-            position: "absolute",
-            left: tooltip.x,
-            top: tooltip.y,
-            transform: "translate(-50%, -100%)",
-            backgroundColor: "white",
-            border: "1px solid #e5e7eb",
-            borderRadius: 4,
-            padding: "8px 12px",
-            boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-            zIndex: 1000,
-            fontFamily: "var(--font-body)",
-            fontSize: 13,
-            pointerEvents: "none",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {tooltip.content}
-        </div>
-      )}
-      <svg ref={svgRef} style={{ width: "100%", height: 500 }} />
-    </div>
+    <figure className={styles.figure}>
+      <figcaption className={styles.title}>Where {TOTAL} applications went</figcaption>
+      <div ref={chartRef} className={styles.chart} onPointerLeave={() => setHovered(null)}>
+        <svg viewBox={`0 0 ${width} ${HEIGHT}`} aria-hidden="true">
+          <defs>
+            {links.map((link, i) => {
+              const { source, target } = ends(link)
+              return (
+                <linearGradient
+                  key={i}
+                  id={`${gradientId}-${i}`}
+                  gradientUnits="userSpaceOnUse"
+                  x1={source.x1}
+                  x2={target.x0}
+                >
+                  <stop offset="0%" className={styles[stage(source.id).color]} />
+                  <stop offset="100%" className={styles[stage(target.id).color]} />
+                </linearGradient>
+              )
+            })}
+          </defs>
+          <g fill="none">
+            {links.map((link, i) => (
+              <path
+                key={i}
+                d={sankeyLinkHorizontal()(link) ?? undefined}
+                stroke={`url(#${gradientId}-${i})`}
+                strokeWidth={Math.max(1.5, link.width ?? 0)}
+                className={`${styles.link} ${isDimmed(link) ? styles.dimmed : ""}`}
+                onPointerMove={(event) => setHovered({ link, ...pointAt(event) })}
+              />
+            ))}
+          </g>
+          {nodes.map((node) => {
+            const { name, short, color } = stage(node.id)
+            const x0 = node.x0!
+            const x1 = node.x1!
+            // Only the first two columns have free space to their right
+            const labelOnLeft = x0 > width * 0.4
+            return (
+              <g key={node.id} onPointerMove={(event) => setHovered({ node, ...pointAt(event) })}>
+                <rect
+                  x={x0}
+                  y={node.y0}
+                  width={x1 - x0}
+                  height={Math.max(2, node.y1! - node.y0!)}
+                  rx={2}
+                  className={`${styles.node} ${styles[color]}`}
+                />
+                <text
+                  x={labelOnLeft ? x0 - 8 : x1 + 8}
+                  y={(node.y0! + node.y1!) / 2}
+                  dy="0.35em"
+                  textAnchor={labelOnLeft ? "end" : "start"}
+                  className={styles.label}
+                >
+                  {isNarrow ? (short ?? name) : name}
+                  <tspan className={styles.count} dx={6}>
+                    {node.value}
+                  </tspan>
+                </text>
+              </g>
+            )
+          })}
+        </svg>
+        {hovered && (
+          <div className={styles.tooltip} style={{ left: hovered.x, top: hovered.y }} aria-hidden="true">
+            <TooltipText hovered={hovered} />
+          </div>
+        )}
+      </div>
+
+      {/* The same numbers for screen readers, which get nothing from the drawing.
+          In a div because a table won't shrink to .sr-only's one pixel. */}
+      <div className="sr-only">
+        <table>
+          <caption>Where {TOTAL} applications went, by stage</caption>
+          <thead>
+            <tr>
+              <th scope="col">From</th>
+              <th scope="col">To</th>
+              <th scope="col">Applications</th>
+            </tr>
+          </thead>
+          <tbody>
+            {FLOWS.map(([from, to, count]) => (
+              <tr key={`${from}-${to}`}>
+                <td>{stage(from).name}</td>
+                <td>{stage(to).name}</td>
+                <td>{count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </figure>
+  )
+}
+
+const TooltipText = ({ hovered }: { hovered: Hovered }) => {
+  if ("node" in hovered) {
+    const { id, value = 0 } = hovered.node
+    return (
+      <>
+        <strong>{stage(id).name}</strong>
+        <span>{stage(id).description}</span>
+        <span className={styles.count}>
+          {value}
+          {id !== "applied" && ` (${percent(value, TOTAL)} of all)`}
+        </span>
+      </>
+    )
+  }
+  const { source, target } = ends(hovered.link)
+  return (
+    <>
+      <strong>
+        {stage(source.id).name} → {stage(target.id).name}
+      </strong>
+      <span className={styles.count}>
+        {hovered.link.value} ({percent(hovered.link.value, source.value ?? TOTAL)})
+      </span>
+    </>
   )
 }
 
