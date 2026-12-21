@@ -3,8 +3,11 @@ import BaseLayout from "../layouts/BaseLayout.astro"
 import TravelGlobe from "../components/TravelGlobe"
 import TravelGallery from "../components/TravelGallery"
 import { Image } from "astro:assets"
+import Link from "../components/Link.astro"
 import SplitHeader from "../components/SplitHeader.astro"
 import travelHero from "../assets/travel-hero.jpg"
+import yearOfTravelLogo from "../assets/year-of-travel.svg?url"
+import yearOfTravel from "../assets/blog/building-year-of-travel-with-claude/app-overview.jpg"
 import {
   COUNTRY_CODE_TO_LONG_NAME,
   COUNTRIES_GEOMETRY,
@@ -132,7 +135,25 @@ const arcs = FLIGHTS.map((f) => ({
         markers={markers}
         arcs={arcs}
         imagesByCountry={imagesByCountry}
-      />
+      >
+        <aside class="promo no-print" aria-label="Year of Travel, an app I made">
+          {/* A second way to the same place as "Make yours", so only for the mouse */}
+          <Link class="promo-shot" href="https://yearoftravel.com" utm="globe-band" data-promo="screenshot" tabindex="-1" aria-hidden="true">
+            <Image src={yearOfTravel} alt="" width={480} densities={[1, 2]} />
+          </Link>
+          <div class="promo-text">
+            <p class="promo-name">
+              <img src={yearOfTravelLogo} alt="" width="24" height="24" />
+              Year of Travel
+            </p>
+            <p>Want one for your trips? I made an app that plays your year back on a globe.</p>
+          </div>
+          <div class="promo-links">
+            <Link href="/blog/building-year-of-travel-with-claude" external={false} data-promo="post">How I built it</Link>
+            <Link class="promo-cta" href="https://yearoftravel.com" utm="globe-band" data-promo="app">Make yours</Link>
+          </div>
+        </aside>
+      </TravelGlobe>
 
       <section class="labelled-section" aria-labelledby="countries">
         <h2 class="section-title" id="countries">Countries I've explored</h2>
@@ -238,6 +259,11 @@ const arcs = FLIGHTS.map((f) => ({
 <script>
   // Bound on every page load: the router swaps the DOM without re-running scripts
   document.addEventListener("astro:page-load", () => {
+  document.querySelectorAll<HTMLElement>("[data-promo]").forEach((link) => {
+    link.addEventListener("click", () => {
+      window.posthog?.capture("year of travel promo clicked", { placement: "globe-band", link: link.dataset.promo })
+    })
+  })
   document.querySelectorAll(".country-card.has-images").forEach((card) => {
     card.addEventListener("click", () => {
       const countryCode = card.getAttribute("data-country")
@@ -291,6 +317,84 @@ const arcs = FLIGHTS.map((f) => ({
     line-height: 1;
     letter-spacing: -0.02em;
     color: var(--accent-regular);
+  }
+
+  /* Year of Travel, my app, as a band along the foot of the globe's card. In the app's own navy
+     and cream in both themes, so it reads as an ad and not as part of the globe. */
+  .promo {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    align-items: center;
+    background: #1b2563;
+    color: #f4ecdf;
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+
+  .promo-shot {
+    align-self: stretch;
+    position: relative;
+    overflow: hidden;
+    grid-row: 1 / span 2;
+  }
+
+  .promo-shot :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.3s ease;
+  }
+
+  .promo-shot:hover :global(img) {
+    transform: scale(1.05);
+  }
+
+  .promo-text {
+    padding: 0.75rem 1rem 0;
+  }
+
+  .promo-name {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
+    font-family: var(--font-brand);
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+
+  .promo-links {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    white-space: nowrap;
+    padding: 0.5rem 1rem 0.75rem;
+  }
+
+  .promo a {
+    color: inherit;
+  }
+
+  .promo a:focus-visible {
+    outline-color: #f4ecdf;
+  }
+
+  .promo .promo-cta {
+    padding: 0.3rem 0.75rem;
+    background: #f4ecdf;
+    border-radius: var(--radius-md);
+    color: #1b2563;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .promo .promo-cta:hover,
+  .promo .promo-cta:focus-visible {
+    background: #fff;
   }
 
   .countries-grid {
@@ -435,7 +539,38 @@ const arcs = FLIGHTS.map((f) => ({
     opacity: 1;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .promo-shot :global(img) {
+      transition: none;
+    }
+  }
+
   @media (min-width: 50em) {
+    .promo {
+      grid-template-columns: 9rem minmax(0, 1fr) auto;
+      column-gap: 1.25rem;
+      padding: 0.75rem 1.25rem 0.75rem 0.75rem;
+    }
+
+    /* The whole screenshot, in its own shape and framed, as it is as navy as the band */
+    .promo-shot {
+      grid-row: auto;
+      align-self: center;
+      aspect-ratio: 16 / 10;
+      border-radius: var(--radius-md);
+      box-shadow: 0 0 0 1px rgb(244 236 223 / 0.5);
+    }
+
+    .promo-text {
+      padding: 0;
+    }
+
+    .promo-links {
+      grid-column: auto;
+      gap: 1rem;
+      padding: 0;
+    }
+
     .stat-strip {
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 2rem;

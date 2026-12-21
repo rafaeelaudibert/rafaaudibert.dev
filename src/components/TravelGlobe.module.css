@@ -82,8 +82,7 @@
   }
 }
 
-.container {
-  position: relative;
+.card {
   border-radius: var(--radius-lg);
   overflow: hidden;
   background: linear-gradient(
@@ -93,7 +92,12 @@
   );
   border: 1px solid var(--gray-800);
   box-shadow: var(--shadow-lg);
+}
+
+.container {
+  position: relative;
   height: 600px;
+  overflow: hidden;
 }
 
 .canvas {

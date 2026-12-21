@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import createGlobe from "cobe"
 import type { AirportCode, CountryCode } from "../data/travel"
 import { capture } from "../utils/analytics"
@@ -28,6 +28,8 @@ interface TravelGlobeProps {
   markers: MarkerInfo[]
   arcs: ArcInfo[]
   imagesByCountry?: Partial<Record<CountryCode, Array<{ src: string }>>>
+  /** Shown as a band along the foot of the card, under the globe. */
+  children?: ReactNode
 }
 const GLOBE_HEIGHT = 600
 const INITIAL_PHI = -0.9 // mid-Atlantic between Americas and Europe
@@ -86,6 +88,7 @@ export default function TravelGlobe({
   markers,
   arcs,
   imagesByCountry,
+  children,
 }: TravelGlobeProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -424,75 +427,78 @@ export default function TravelGlobe({
 
   return (
     <section className={styles.section} aria-label="Interactive travel globe">
-      <div ref={containerRef} className={styles.container}>
-        <canvas
-          ref={canvasRef}
-          className={styles.canvas}
-          style={{ touchAction: "none" }}
-          onPointerDown={(e) => {
-            pointerInteracting.current = e.clientX - movementX.current
-            pointerInteractingY.current = e.clientY - movementY.current
-            canvasRef.current?.setPointerCapture(e.pointerId)
-            if (canvasRef.current)
-              canvasRef.current.style.cursor = "grabbing"
-          }}
-          onPointerUp={(e) => {
-            if (pointerInteracting.current !== null) reportInteraction("drag")
-            pointerInteracting.current = null
-            canvasRef.current?.releasePointerCapture(e.pointerId)
-            if (canvasRef.current)
-              canvasRef.current.style.cursor = "grab"
-          }}
-          onPointerOut={() => {
-            pointerInteracting.current = null
-            if (canvasRef.current)
-              canvasRef.current.style.cursor = "grab"
-          }}
-          onPointerMove={(e) => {
-            if (pointerInteracting.current !== null) {
-              movementX.current = e.clientX - pointerInteracting.current
-              movementY.current = e.clientY - pointerInteractingY.current
-            }
-          }}
-        />
-        {hoveredMarker && (
-          <div className={styles.tooltip}>
-            <div className={styles.tooltipHeader}>
-              <span className={styles.tooltipFlag}>{hoveredMarker.flag}</span>
-              <span className={styles.tooltipCode}>{hoveredMarker.id}</span>
-            </div>
-            <div className={styles.tooltipName}>{hoveredMarker.fullName}</div>
-            <div className={styles.tooltipCountry}>
-              {hoveredMarker.countryName}
-            </div>
-            <div className={styles.tooltipYears}>
-              Visited in {joinerWithAnd(hoveredMarker.years)}
-            </div>
-          </div>
-        )}
-        {!allFlightsRevealed && arcs.length > 0 && (
-          <button
-            type="button"
-            className={styles.showAllFlightsButton}
-            aria-label="Show all flights at once"
-            onClick={() => {
-              showAllFlightsRef.current = true
-              setAllFlightsRevealed(true)
-              capture("flights viewed all", { flight_count: arcs.length })
+      <div className={styles.card}>
+        <div ref={containerRef} className={styles.container}>
+          <canvas
+            ref={canvasRef}
+            className={styles.canvas}
+            style={{ touchAction: "none" }}
+            onPointerDown={(e) => {
+              pointerInteracting.current = e.clientX - movementX.current
+              pointerInteractingY.current = e.clientY - movementY.current
+              canvasRef.current?.setPointerCapture(e.pointerId)
+              if (canvasRef.current)
+                canvasRef.current.style.cursor = "grabbing"
             }}
-          >
-            Show all flights
-          </button>
-        )}
-        {completedFlights.length > 0 && (
-          <div className={styles.flightTicker}>
-            {completedFlights.map((f, i) => (
-              <span key={i} className={styles.flightTag}>
-                {f.from} → {f.to}
-              </span>
-            ))}
-          </div>
-        )}
+            onPointerUp={(e) => {
+              if (pointerInteracting.current !== null) reportInteraction("drag")
+              pointerInteracting.current = null
+              canvasRef.current?.releasePointerCapture(e.pointerId)
+              if (canvasRef.current)
+                canvasRef.current.style.cursor = "grab"
+            }}
+            onPointerOut={() => {
+              pointerInteracting.current = null
+              if (canvasRef.current)
+                canvasRef.current.style.cursor = "grab"
+            }}
+            onPointerMove={(e) => {
+              if (pointerInteracting.current !== null) {
+                movementX.current = e.clientX - pointerInteracting.current
+                movementY.current = e.clientY - pointerInteractingY.current
+              }
+            }}
+          />
+          {hoveredMarker && (
+            <div className={styles.tooltip}>
+              <div className={styles.tooltipHeader}>
+                <span className={styles.tooltipFlag}>{hoveredMarker.flag}</span>
+                <span className={styles.tooltipCode}>{hoveredMarker.id}</span>
+              </div>
+              <div className={styles.tooltipName}>{hoveredMarker.fullName}</div>
+              <div className={styles.tooltipCountry}>
+                {hoveredMarker.countryName}
+              </div>
+              <div className={styles.tooltipYears}>
+                Visited in {joinerWithAnd(hoveredMarker.years)}
+              </div>
+            </div>
+          )}
+          {!allFlightsRevealed && arcs.length > 0 && (
+            <button
+              type="button"
+              className={styles.showAllFlightsButton}
+              aria-label="Show all flights at once"
+              onClick={() => {
+                showAllFlightsRef.current = true
+                setAllFlightsRevealed(true)
+                capture("flights viewed all", { flight_count: arcs.length })
+              }}
+            >
+              Show all flights
+            </button>
+          )}
+          {completedFlights.length > 0 && (
+            <div className={styles.flightTicker}>
+              {completedFlights.map((f, i) => (
+                <span key={i} className={styles.flightTag}>
+                  {f.from} → {f.to}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        {children}
       </div>
       <div className={styles.disclaimer}>
         Some domestic flights in Brazil omitted for simplicity.
