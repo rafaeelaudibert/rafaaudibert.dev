@@ -10,11 +10,60 @@
   font-style: italic;
 }
 
-.showAllFlightsButton {
+.controls {
   position: absolute;
   bottom: 1rem;
   left: 1rem;
   z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Globe | Map, on the same dark glass as the button next to it */
+.views {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+}
+
+.views button {
+  padding: 0.35rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: rgba(255, 255, 255, 0.9);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.views button:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.views button[aria-pressed="true"] {
+  background: var(--accent-regular);
+  color: white;
+}
+
+@media (forced-colors: active) {
+  .views button[aria-pressed="true"] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+.showAllFlightsButton {
+  font-family: inherit;
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -62,8 +111,8 @@
   letter-spacing: 0.03em;
   padding: 2px 5px;
   border-radius: var(--radius-xs);
-  background: rgba(0, 0, 0, 0.4);
-  color: rgba(255, 255, 255, 0.7);
+  background: rgba(0, 0, 0, 0.6);
+  color: rgba(255, 255, 255, 0.85);
   white-space: nowrap;
   flex-shrink: 0;
   animation: tagIn 0.3s ease-out;
